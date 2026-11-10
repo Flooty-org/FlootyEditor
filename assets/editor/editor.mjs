@@ -83,11 +83,11 @@ export function createEditor(root, options = {}) {
   };
   const sendChange = debounce((content) => {
     if (state.applyingExternalChange) return;
-    callJulia('flootyEditorChange', JSON.stringify({ session, path: state.currentPath, content }))
+    callJulia('flootyEditorEvent', JSON.stringify({ kind: 'change', session, path: state.currentPath, content }))
       .catch(error => setStatus(String(error && error.message || error), 'error'));
   }, 160);
   const sendSelection = debounce((selection) => {
-    callJulia('flootyEditorSelection', JSON.stringify({ session, path: state.currentPath, ...selection }))
+    callJulia('flootyEditorEvent', JSON.stringify({ kind: 'selection', session, path: state.currentPath, ...selection }))
       .catch(() => {});
   }, 120);
 
@@ -122,6 +122,7 @@ export function createEditor(root, options = {}) {
     updateHeading(state.currentPath);
     updateDirty(!saved);
     selectTreeItem(state.currentPath);
+    refreshFiles();
     view.focus();
   };
   const getDocument = () => ({ path: state.currentPath, content: view.state.doc.toString(), dirty: state.dirty });
@@ -141,7 +142,7 @@ export function createEditor(root, options = {}) {
   host.querySelector('#editorSave').addEventListener('click', () => {
     if (state.currentPath) {
       setStatus('Saving…');
-      callJulia('flootyEditorSave', JSON.stringify({ session, path: state.currentPath, content: view.state.doc.toString() }))
+      callJulia('flootyEditorEvent', JSON.stringify({ kind: 'save', session, path: state.currentPath, content: view.state.doc.toString() }))
         .then(result => {
           if (result && result.ok === false) throw new Error(result.error || 'save failed');
           updateDirty(false);
@@ -149,7 +150,7 @@ export function createEditor(root, options = {}) {
         })
         .catch(error => setStatus(String(error && error.message || error), 'error'));
     } else {
-      callJulia('flootyEditorSaveAs', JSON.stringify({ session, content: view.state.doc.toString() }))
+      callJulia('flootyEditorEvent', JSON.stringify({ kind: 'saveAs', session, content: view.state.doc.toString() }))
         .then(result => { if (result && result.path) setDocument(result); })
         .catch(error => setStatus(String(error && error.message || error), 'error'));
     }
@@ -160,9 +161,19 @@ export function createEditor(root, options = {}) {
       .then(result => { if (result && result.ok === false) throw new Error(result.error || 'export failed'); setStatus('Exported PDF'); })
       .catch(error => setStatus(String(error && error.message || error), 'error'));
   });
-  host.querySelector('#editorRefreshFiles').addEventListener('click', () => {
-    callJulia('flootyEditorRefreshFiles', JSON.stringify({ session, path: state.currentPath })).catch(() => {});
-  });
+  host.querySelector('#editorRefreshFiles').addEventListener('click', () => refreshFiles());
+  function refreshFiles() {
+    if (!state.currentPath) return;
+    callJulia('flootyEditorListFiles', JSON.stringify({ session, path: state.currentPath, root: fileRoot(state.currentPath) }))
+      .then(result => {
+        if (result && Array.isArray(result.files)) api.refreshTree(result.files);
+      })
+      .catch(error => setStatus(String(error && error.message || error), 'error'));
+  }
+  function fileRoot(path) {
+    const parts = String(path || '').split(/[\/]/).filter(Boolean);
+    return parts.length > 1 ? '/' + parts.slice(0, -1).join('/') : '/';
+  }
   listEl.addEventListener('click', event => {
     const button = event.target.closest('.editor-file');
     if (!button) return;
