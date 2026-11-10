@@ -55,7 +55,8 @@ export function createEditor(root, options = {}) {
     dirty: false,
     ready: false,
     applyingExternalChange: false,
-    fileTreeVisible: true
+    fileTreeVisible: true,
+    treeRoot: null
   };
 
   const updateDirty = (dirty) => {
@@ -162,24 +163,41 @@ export function createEditor(root, options = {}) {
       .catch(error => setStatus(String(error && error.message || error), 'error'));
   });
   host.querySelector('#editorRefreshFiles').addEventListener('click', () => refreshFiles());
+  function fileRoot(path) {
+    const raw = String(path || '');
+    if (!raw || raw === '/') return '/';
+    const parts = raw.split(/[\/]/).filter(Boolean);
+    return raw.startsWith('/')
+      ? (parts.length > 1 ? '/' + parts.slice(0, -1).join('/') : '/')
+      : (parts.length > 1 ? parts.slice(0, -1).join('/') : '.');
+  }
   function refreshFiles() {
     if (!state.currentPath) return;
-    callJulia('flootyEditorListFiles', JSON.stringify({ session, path: state.currentPath, root: fileRoot(state.currentPath) }))
+    state.treeRoot = state.treeRoot || fileRoot(state.currentPath);
+    callJulia('flootyEditorListFiles', JSON.stringify({ session, path: state.currentPath, root: state.treeRoot }))
       .then(result => {
         if (result && Array.isArray(result.files)) api.refreshTree(result.files);
       })
       .catch(error => setStatus(String(error && error.message || error), 'error'));
   }
-  function fileRoot(path) {
-    const parts = String(path || '').split(/[\/]/).filter(Boolean);
-    return parts.length > 1 ? '/' + parts.slice(0, -1).join('/') : '/';
+  function toggleDirectory(path) {
+    if (!state.treeRoot) return;
+    callJulia('flootyEditorToggleDirectory', JSON.stringify({ session, root: state.treeRoot, path }))
+      .then(result => {
+        if (result && Array.isArray(result.files)) api.refreshTree(result.files);
+      })
+      .catch(error => setStatus(String(error && error.message || error), 'error'));
   }
   listEl.addEventListener('click', event => {
     const button = event.target.closest('.editor-file');
     if (!button) return;
     event.preventDefault();
+    if (button.classList.contains('is-dir')) {
+      toggleDirectory(button.dataset.path);
+      return;
+    }
     selectTreeItem(button.dataset.path);
-    callJulia('flootyEditorOpen', JSON.stringify({ session, path: button.dataset.path }))
+    callJulia('flootyEditorEvent', JSON.stringify({ kind: 'open', session, path: button.dataset.path }))
       .catch(error => setStatus(String(error && error.message || error), 'error'));
   });
 
@@ -195,11 +213,15 @@ export function createEditor(root, options = {}) {
       const entries = Array.isArray(files) ? files : [];
       for (const entry of entries) {
         const button = document.createElement('button');
-        button.className = 'editor-file' + (entry.isDir ? ' is-dir' : '');
+        const isDirectory = Boolean(entry.isDir);
+        const expanded = Boolean(entry.expanded);
+        button.className = 'editor-file' + (isDirectory ? ' is-dir' : '');
         button.type = 'button';
         button.dataset.path = entry.path;
-        button.innerHTML = `<span class="editor-file-icon">${entry.isDir ? '▸' : '◆'}</span><span class="editor-file-name">${String(entry.name || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]))}</span>`;
-        button.style.paddingLeft = `${8 + (Number(entry.depth) || 0) * 14}px`;
+        button.setAttribute('aria-expanded', isDirectory ? String(expanded) : 'false');
+        const icon = isDirectory ? (expanded ? '▾' : '▸') : '◆';
+        button.innerHTML = `<span class="editor-file-icon">${icon}</span><span class="editor-file-name">${String(entry.name || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]))}</span>`;
+        button.style.paddingLeft = `${10 + Math.max(0, Number(entry.depth) || 0) * 15}px`;
         if (entry.path === state.currentPath) button.classList.add('selected');
         listEl.appendChild(button);
       }
