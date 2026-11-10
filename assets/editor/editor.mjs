@@ -43,6 +43,23 @@ export function createEditor(root, options = {}) {
   ].join('');
   root.appendChild(host);
 
+  const pasteHandler = EditorView.domEventHandlers({
+    paste(event, viewInstance) {
+      const text = event.clipboardData && event.clipboardData.getData('text/plain');
+      if (!text) return false;
+      event.preventDefault();
+      const selection = viewInstance.state.selection.main;
+      viewInstance.dispatch({
+        changes: { from: selection.from, to: selection.to, insert: text },
+        selection: { anchor: selection.from + text.length },
+        scrollIntoView: true
+      });
+      return true;
+    }
+  });
+
+  const customExtensions = [...editorExtensions, pasteHandler];
+
   const mount = host.querySelector('#editorMount');
   const fileNameEl = host.querySelector('#editorFileName');
   const filePathEl = host.querySelector('#editorFilePath');
@@ -96,7 +113,7 @@ export function createEditor(root, options = {}) {
 
   const view = new EditorView({
     parent: mount,
-    state: EditorState.create({ doc: initialDoc, extensions: editorExtensions }),
+    state: EditorState.create({ doc: initialDoc, extensions: customExtensions }),
     dispatch(transaction) {
       const previous = view.state.doc.toString();
       view.update([transaction]);
