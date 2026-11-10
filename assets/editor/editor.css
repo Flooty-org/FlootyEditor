@@ -58,6 +58,10 @@
 .flooty-editor .editor-tree-header { height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; color: rgba(219, 230, 247, 0.4); font: 10px var(--mono, ui-monospace, monospace); letter-spacing: 0.07em; text-transform: uppercase; }
 .flooty-editor .icon-button { width: 24px; height: 24px; border: 0; border-radius: 5px; background: transparent; color: rgba(219, 230, 247, 0.55); cursor: pointer; }
 .flooty-editor .icon-button:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+.flooty-editor .editor-tree-root { flex: 0 0 auto; padding: 4px 10px 8px; color: rgba(219, 230, 247, 0.58); font: 10px var(--mono, ui-monospace, monospace); border-bottom: 1px solid rgba(255,255,255,0.055); background: rgba(255,255,255,0.018); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flooty-editor .editor-tree-root::before { content: "⌁"; color: var(--accent, #ffd84d); margin-right: 6px; }
+.flooty-editor .editor-tree-empty { padding: 20px 8px; color: rgba(219,230,247,0.35); font-size: 11px; text-align: center; line-height: 1.5; }
+.flooty-editor .editor-file[aria-expanded="true"] .editor-file-icon { color: var(--accent, #ffd84d); }
 .flooty-editor .editor-file-list { display: flex; flex-direction: column; gap: 2px; padding: 6px 6px 14px; overflow: auto; }
 .flooty-editor .editor-file { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 7px; color: rgba(219, 230, 247, 0.64); background: transparent; text-align: left; cursor: pointer; white-space: nowrap; transition: background 120ms ease, color 120ms ease; }
 .flooty-editor .editor-file:hover { color: #fff; background: rgba(255, 255, 255, 0.055); }

@@ -35,7 +35,8 @@ export function createEditor(root, options = {}) {
     '</div>',
     '<aside id="editorTree" class="editor-tree" aria-label="Project files">',
       '<div class="editor-tree-header"><span>Files</span><button id="editorRefreshFiles" class="icon-button" title="Refresh files" aria-label="Refresh files">↻</button></div>',
-      '<div id="editorFileList" class="editor-file-list"></div>',
+      '<div id="editorTreeRoot" class="editor-tree-root" title="No folder">No folder loaded</div>',
+      '<div id="editorFileList" class="editor-file-list" role="tree" aria-label="Files"></div>',
     '</aside>',
     '<div id="editorHost" class="editor-host"><div id="editorMount" class="editor-mount"></div></div>',
     '<div id="editorStatus" class="editor-status" role="status">Ready</div>'
@@ -48,6 +49,7 @@ export function createEditor(root, options = {}) {
   const dirtyEl = host.querySelector('#editorDirty');
   const statusEl = host.querySelector('#editorStatus');
   const treeEl = host.querySelector('#editorTree');
+  const treeRootEl = host.querySelector('#editorTreeRoot');
   const listEl = host.querySelector('#editorFileList');
   const state = {
     currentPath: null,
@@ -171,9 +173,28 @@ export function createEditor(root, options = {}) {
       ? (parts.length > 1 ? '/' + parts.slice(0, -1).join('/') : '/')
       : (parts.length > 1 ? parts.slice(0, -1).join('/') : '.');
   }
+  function updateTreeRoot() {
+    if (!treeRootEl) return;
+    const root = state.treeRoot;
+    if (!root) {
+      treeRootEl.textContent = 'No folder loaded';
+      treeRootEl.title = 'No folder loaded';
+      treeEl.dataset.root = '';
+      return;
+    }
+    const normalized = String(root).replace(/\\/g, '/');
+    const separator = normalized.lastIndexOf('/');
+    const name = separator >= 0 ? normalized.slice(separator + 1) || normalized : normalized;
+    treeRootEl.textContent = name;
+    treeRootEl.title = normalized;
+    treeEl.dataset.root = normalized;
+  }
+
   function refreshFiles() {
     if (!state.currentPath) return;
     state.treeRoot = state.treeRoot || fileRoot(state.currentPath);
+    updateTreeRoot();
+
     callJulia('flootyEditorListFiles', JSON.stringify({ session, path: state.currentPath, root: state.treeRoot }))
       .then(result => {
         if (result && Array.isArray(result.files)) api.refreshTree(result.files);
@@ -200,7 +221,6 @@ export function createEditor(root, options = {}) {
     callJulia('flootyEditorEvent', JSON.stringify({ kind: 'open', session, path: button.dataset.path }))
       .catch(error => setStatus(String(error && error.message || error), 'error'));
   });
-
   const api = {
     session,
     host,
@@ -211,6 +231,13 @@ export function createEditor(root, options = {}) {
     refreshTree(files = []) {
       listEl.replaceChildren();
       const entries = Array.isArray(files) ? files : [];
+      if (entries.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'editor-tree-empty';
+        empty.textContent = 'No files found';
+        listEl.appendChild(empty);
+        return;
+      }
       for (const entry of entries) {
         const button = document.createElement('button');
         const isDirectory = Boolean(entry.isDir);
