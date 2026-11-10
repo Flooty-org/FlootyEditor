@@ -3,14 +3,15 @@
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: minmax(225px, 17.5vw) minmax(0, 1fr);
   grid-template-rows: 46px minmax(0, 1fr) 28px;
   overflow: hidden;
-  background: rgba(18, 18, 26, 0.96);
+  background: radial-gradient(circle at 62% -10%, rgba(125, 207, 255, 0.08), transparent 34%), linear-gradient(160deg, #15151d 0%, #111118 100%);
   color: var(--fg, #dbe6f7);
   font-family: var(--sans, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
 }
 .flooty-editor button { font-family: inherit; }
+.flooty-editor [hidden] { display: none !important; }
 .flooty-editor button:focus-visible,
 .flooty-editor input:focus-visible { outline: 2px solid var(--accent, #ffd84d); outline-offset: 2px; }
 .flooty-editor .editor-toolbar {
@@ -30,10 +31,10 @@
   height: 28px;
   min-width: 32px;
   padding: 0 10px;
-  color: rgba(219, 230, 247, 0.7);
+  color: rgba(219, 230, 247, 0.72);
   font-size: 11px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   cursor: pointer;
 }
@@ -43,7 +44,7 @@
 .flooty-editor .editor-heading { margin-left: 3px; min-width: 0; flex: 1; overflow: hidden; }
 .flooty-editor .editor-file-name { color: #fff; font-size: 12px; font-weight: 650; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .flooty-editor .editor-file-path { margin-top: 1px; color: rgba(219, 230, 247, 0.42); font: 10px/1.3 var(--mono, ui-monospace, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flooty-editor .editor-dirty { flex: none; color: var(--accent, #ffd84d); font-size: 17px; line-height: 25px; opacity: 0.8; }
+.flooty-editor .editor-dirty { flex: none; color: var(--accent, #ffd84d); font-size: 12px; line-height: 28px; padding-left: 6px; opacity: 0.9; }
 .flooty-editor .editor-tree {
   grid-column: 1;
   grid-row: 2 / 4;
@@ -57,21 +58,21 @@
 .flooty-editor .editor-tree-header { height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; color: rgba(219, 230, 247, 0.4); font: 10px var(--mono, ui-monospace, monospace); letter-spacing: 0.07em; text-transform: uppercase; }
 .flooty-editor .icon-button { width: 24px; height: 24px; border: 0; border-radius: 5px; background: transparent; color: rgba(219, 230, 247, 0.55); cursor: pointer; }
 .flooty-editor .icon-button:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
-.flooty-editor .editor-file-list { padding: 4px; overflow: auto; }
-.flooty-editor .editor-file { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; height: 27px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; color: rgba(219, 230, 247, 0.64); background: transparent; text-align: left; cursor: pointer; white-space: nowrap; }
+.flooty-editor .editor-file-list { display: flex; flex-direction: column; gap: 2px; padding: 6px 6px 14px; overflow: auto; }
+.flooty-editor .editor-file { display: flex; align-items: center; gap: 7px; width: 100%; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 7px; color: rgba(219, 230, 247, 0.64); background: transparent; text-align: left; cursor: pointer; white-space: nowrap; transition: background 120ms ease, color 120ms ease; }
 .flooty-editor .editor-file:hover { color: #fff; background: rgba(255, 255, 255, 0.055); }
-.flooty-editor .editor-file.selected { color: #fff; border-color: rgba(255, 216, 77, 0.24); background: rgba(255, 216, 77, 0.09); }
+.flooty-editor .editor-file.selected { color: #ffd84d; border-color: rgba(255, 216, 77, 0.18); background: rgba(255, 216, 77, 0.075); }
 .flooty-editor .editor-file.compile-error { color: #ffb4b4; border-left: 2px solid #ff6b6b; }
 .flooty-editor .editor-file.compile-warning { color: #ffe08a; border-left: 2px solid #ffd84d; }
 .flooty-editor .editor-file-icon { flex: none; color: #7dcfff; font-size: 10px; }
 .flooty-editor .editor-file.is-dir .editor-file-icon { color: #ffd84d; }
 .flooty-editor .editor-file-name { overflow: hidden; text-overflow: ellipsis; }
-.flooty-editor .editor-host { grid-column: 2; grid-row: 2 / 4; min-width: 0; min-height: 0; overflow: hidden; background: #12121a; }
+.flooty-editor .editor-host { grid-column: 2; grid-row: 2 / 4; min-width: 0; min-height: 0; overflow: hidden; background: transparent; border-left: 1px solid rgba(255,255,255,0.035); }
 .flooty-editor .editor-mount,
 .flooty-editor .editor-mount .cm-editor { width: 100%; height: 100%; }
 .flooty-editor .cm-editor .cm-scroller { overflow: auto; }
 .flooty-editor .cm-editor .cm-content { min-height: 100%; }
-.flooty-editor .editor-status { grid-column: 2; grid-row: 3; display: none; align-items: center; height: 28px; padding: 0 12px; overflow: hidden; color: rgba(219, 230, 247, 0.4); background: rgba(22, 22, 31, 0.9); font: 10px var(--mono, ui-monospace, monospace); white-space: nowrap; text-overflow: ellipsis; }
+.flooty-editor .editor-status { grid-column: 2; grid-row: 3; display: none; align-items: center; height: 28px; padding: 0 14px; overflow: hidden; color: rgba(219, 230, 247, 0.42); background: rgba(15, 15, 22, 0.72); border-top: 1px solid rgba(255,255,255,0.055); font: 10px var(--mono, ui-monospace, monospace); white-space: nowrap; text-overflow: ellipsis; }
 .flooty-editor .editor-status[data-kind="error"] { display: flex; color: #ffb4b4; background: rgba(255, 107, 107, 0.09); }
 .flooty-editor.tree-hidden { grid-template-columns: minmax(0, 1fr); }
 .flooty-editor.tree-hidden .editor-toolbar { grid-column: 1; }
