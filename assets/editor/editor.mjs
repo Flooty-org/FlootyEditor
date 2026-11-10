@@ -1,0 +1,203 @@
+import { EditorState } from './codemirror-editor.mjs';
+import { editorExtensions } from './codemirror-editor.mjs';
+import { EditorView } from './codemirror-editor.mjs';
+
+const debounce = (fn, delay = 150) => {
+  let timer = 0;
+  return (...args) => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => fn(...args), delay);
+  };
+};
+
+function callJulia(name, args) {
+  if (typeof window.callJulia !== 'function') return Promise.resolve(null);
+  try {
+    return Promise.resolve(window.callJulia(name, args));
+  } catch (error) {
+    return Promise.reject(error);
+  }
+}
+
+export function createEditor(root, options = {}) {
+  const session = options.session || 'editor';
+  const initialDoc = options.doc || '';
+  const host = document.createElement('div');
+  host.className = 'flooty-editor';
+  host.dataset.session = session;
+  host.innerHTML = [
+    '<div id="editorToolbar" class="editor-toolbar">',
+      '<button id="editorToggleTree" class="tool-button" title="Toggle file explorer" aria-label="Toggle file explorer">▣</button>',
+      '<button id="editorSave" class="tool-button primary" title="Save" aria-label="Save">Save</button>',
+      '<button id="editorExport" class="tool-button" title="Export PDF" aria-label="Export PDF">Export</button>',
+      '<div id="editorHeading" class="editor-heading"><div id="editorFileName" class="editor-file-name">Untitled.typ</div><div id="editorFilePath" class="editor-file-path">No file</div></div>',
+      '<div id="editorDirty" class="editor-dirty" title="Unsaved changes">●</div>',
+    '</div>',
+    '<aside id="editorTree" class="editor-tree" aria-label="Project files">',
+      '<div class="editor-tree-header"><span>Files</span><button id="editorRefreshFiles" class="icon-button" title="Refresh files" aria-label="Refresh files">↻</button></div>',
+      '<div id="editorFileList" class="editor-file-list"></div>',
+    '</aside>',
+    '<div id="editorHost" class="editor-host"><div id="editorMount" class="editor-mount"></div></div>',
+    '<div id="editorStatus" class="editor-status" role="status">Ready</div>'
+  ].join('');
+  root.appendChild(host);
+
+  const mount = host.querySelector('#editorMount');
+  const fileNameEl = host.querySelector('#editorFileName');
+  const filePathEl = host.querySelector('#editorFilePath');
+  const dirtyEl = host.querySelector('#editorDirty');
+  const statusEl = host.querySelector('#editorStatus');
+  const treeEl = host.querySelector('#editorTree');
+  const listEl = host.querySelector('#editorFileList');
+  const state = {
+    currentPath: null,
+    currentName: null,
+    dirty: false,
+    ready: false,
+    applyingExternalChange: false,
+    fileTreeVisible: true
+  };
+
+  const updateDirty = (dirty) => {
+    state.dirty = Boolean(dirty);
+    host.classList.toggle('is-dirty', state.dirty);
+    dirtyEl.hidden = !state.dirty;
+    if (!state.dirty && statusEl.dataset.kind !== 'error') setStatus('Ready');
+  };
+  const setStatus = (text, kind = 'info') => {
+    statusEl.dataset.kind = kind;
+    statusEl.textContent = String(text || '');
+  };
+  const updateHeading = (path = state.currentPath) => {
+    if (path) {
+      const parts = String(path).split(/[\\/]/).filter(Boolean);
+      fileNameEl.textContent = parts[parts.length - 1] || 'Untitled.typ';
+      filePathEl.textContent = String(path);
+    } else {
+      fileNameEl.textContent = 'Untitled.typ';
+      filePathEl.textContent = 'No file';
+    }
+  };
+  const selectTreeItem = (path) => {
+    listEl.querySelectorAll('.editor-file').forEach(item => item.classList.toggle('selected', item.dataset.path === path));
+  };
+  const sendChange = debounce((content) => {
+    if (state.applyingExternalChange) return;
+    callJulia('flootyEditorChange', JSON.stringify({ session, path: state.currentPath, content }))
+      .catch(error => setStatus(String(error && error.message || error), 'error'));
+  }, 160);
+  const sendSelection = debounce((selection) => {
+    callJulia('flootyEditorSelection', JSON.stringify({ session, path: state.currentPath, ...selection }))
+      .catch(() => {});
+  }, 120);
+
+  const view = new EditorView({
+    parent: mount,
+    state: EditorState.create({ doc: initialDoc, extensions: editorExtensions }),
+    dispatch(transaction) {
+      const previous = view.state.doc.toString();
+      view.update([transaction]);
+      const next = view.state.doc.toString();
+      if (next !== previous && !state.applyingExternalChange) {
+        updateDirty(true);
+        sendChange(next);
+      }
+      if (transaction.selectionSet) {
+        const selection = view.state.selection.main;
+        const before = view.state.doc.sliceString(0, selection.from);
+        const beforeLine = before.split('\n');
+        const startLine = beforeLine.length;
+        const startCol = beforeLine[beforeLine.length - 1].length;
+        sendSelection({ from: selection.from, to: selection.to, line: startLine, column: startCol + 1 });
+      }
+    }
+  });
+
+  const setDocument = ({ path = null, content = '', language = 'typst', saved = true } = {}) => {
+    state.applyingExternalChange = true;
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: String(content || '') }, selection: { anchor: 0 } });
+    state.applyingExternalChange = false;
+    state.currentPath = path ? String(path) : null;
+    state.currentName = state.currentPath ? state.currentPath.split(/[\\/]/).filter(Boolean).pop() : null;
+    updateHeading(state.currentPath);
+    updateDirty(!saved);
+    selectTreeItem(state.currentPath);
+    view.focus();
+  };
+  const getDocument = () => ({ path: state.currentPath, content: view.state.doc.toString(), dirty: state.dirty });
+  const revealFile = ({ path, kind, error = '' }) => {
+    listEl.querySelectorAll('.editor-file').forEach(item => item.classList.remove('compile-error', 'compile-warning'));
+    if (!path) return;
+    const item = listEl.querySelector(`[data-path="${CSS.escape(String(path))}"]`);
+    if (item) item.classList.add(kind === 'warning' ? 'compile-warning' : 'compile-error');
+    setStatus(error || `${path} has a problem`, kind || 'error');
+  };
+
+  host.querySelector('#editorToggleTree').addEventListener('click', () => {
+    state.fileTreeVisible = !state.fileTreeVisible;
+    host.classList.toggle('tree-hidden', !state.fileTreeVisible);
+    view.focus();
+  });
+  host.querySelector('#editorSave').addEventListener('click', () => {
+    if (state.currentPath) {
+      setStatus('Saving…');
+      callJulia('flootyEditorSave', JSON.stringify({ session, path: state.currentPath, content: view.state.doc.toString() }))
+        .then(result => {
+          if (result && result.ok === false) throw new Error(result.error || 'save failed');
+          updateDirty(false);
+          setStatus('Saved');
+        })
+        .catch(error => setStatus(String(error && error.message || error), 'error'));
+    } else {
+      callJulia('flootyEditorSaveAs', JSON.stringify({ session, content: view.state.doc.toString() }))
+        .then(result => { if (result && result.path) setDocument(result); })
+        .catch(error => setStatus(String(error && error.message || error), 'error'));
+    }
+  });
+  host.querySelector('#editorExport').addEventListener('click', () => {
+    setStatus('Exporting PDF…');
+    callJulia('flootyTypstExport', JSON.stringify({ session, path: state.currentPath }))
+      .then(result => { if (result && result.ok === false) throw new Error(result.error || 'export failed'); setStatus('Exported PDF'); })
+      .catch(error => setStatus(String(error && error.message || error), 'error'));
+  });
+  host.querySelector('#editorRefreshFiles').addEventListener('click', () => {
+    callJulia('flootyEditorRefreshFiles', JSON.stringify({ session, path: state.currentPath })).catch(() => {});
+  });
+  listEl.addEventListener('click', event => {
+    const button = event.target.closest('.editor-file');
+    if (!button) return;
+    event.preventDefault();
+    selectTreeItem(button.dataset.path);
+    callJulia('flootyEditorOpen', JSON.stringify({ session, path: button.dataset.path }))
+      .catch(error => setStatus(String(error && error.message || error), 'error'));
+  });
+
+  const api = {
+    session,
+    host,
+    view,
+    setDocument,
+    getDocument,
+    revealFile,
+    refreshTree(files = []) {
+      listEl.replaceChildren();
+      const entries = Array.isArray(files) ? files : [];
+      for (const entry of entries) {
+        const button = document.createElement('button');
+        button.className = 'editor-file' + (entry.isDir ? ' is-dir' : '');
+        button.type = 'button';
+        button.dataset.path = entry.path;
+        button.innerHTML = `<span class="editor-file-icon">${entry.isDir ? '▸' : '◆'}</span><span class="editor-file-name">${String(entry.name || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c]))}</span>`;
+        button.style.paddingLeft = `${8 + (Number(entry.depth) || 0) * 14}px`;
+        if (entry.path === state.currentPath) button.classList.add('selected');
+        listEl.appendChild(button);
+      }
+    },
+    setStatus,
+    focus: () => view.focus(),
+    destroy: () => { view.destroy(); host.remove(); }
+  };
+  state.ready = true;
+  setStatus('Ready');
+  return api;
+}

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Flooty Editor — local project workspace">
+  <title>Flooty Editor</title>
+  <link rel="stylesheet" href="./editor.css">
+</head>
+<body class="flooty-editor-host">
+  <div id="editorRoot"></div>
+  <script type="module" src="./editor.mjs"></script>
+  <script type="module">
+    import { createEditor } from './editor.mjs';
+    window.editorApp = createEditor(document.getElementById('editorRoot'), { session: 'standalone', doc: '# Flooty Editor\nWrite Typst here.\n' });
+  </script>
+</body>
+</html>
