@@ -35,7 +35,7 @@ export function createEditor(root, options = {}) {
     '</div>',
     '<aside id="editorTree" class="editor-tree" aria-label="Project files">',
       '<div class="editor-tree-header"><span>Files</span><button id="editorRefreshFiles" class="icon-button" title="Refresh files" aria-label="Refresh files">↻</button></div>',
-      '<div id="editorTreeRoot" class="editor-tree-root" title="No folder">No folder loaded</div>',
+      '<div id="editorTreeRoot" class="editor-tree-root" title="No folder">Drop a folder here or drag it in</div>',
       '<div id="editorFileList" class="editor-file-list" role="tree" aria-label="Files"></div>',
     '</aside>',
     '<div id="editorHost" class="editor-host"><div id="editorMount" class="editor-mount"></div></div>',
@@ -194,8 +194,8 @@ export function createEditor(root, options = {}) {
     if (!treeRootEl) return;
     const root = state.treeRoot;
     if (!root) {
-      treeRootEl.textContent = 'No folder loaded';
-      treeRootEl.title = 'No folder loaded';
+      treeRootEl.textContent = 'Drop a folder here or drag it in';
+      treeRootEl.title = 'Drop a folder here or drag it in';
       treeEl.dataset.root = '';
       return;
     }
@@ -251,7 +251,7 @@ export function createEditor(root, options = {}) {
       if (entries.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'editor-tree-empty';
-        empty.textContent = 'No files found';
+        empty.textContent = 'Nothing here yet';
         listEl.appendChild(empty);
         return;
       }
