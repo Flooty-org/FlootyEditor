@@ -88,3 +88,4 @@
 .flooty-editor-layer #editorLayerRoot { position: absolute; inset: 0; }
 .flooty-editor-shell { position: absolute; inset: 0; }
 .flooty-editor-shell > .flooty-editor { position: absolute; inset: 0; }
+.flooty-editor #editorDiffToggle.diff-on { color: #b18cff; background: rgba(177, 140, 255, 0.15); }

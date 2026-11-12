@@ -29,6 +29,9 @@ export function createEditor(root, options = {}) {
   host.innerHTML = [
     '<div id="editorToolbar" class="editor-toolbar">',
       '<button id="editorToggleTree" class="tool-button" title="Toggle file explorer" aria-label="Toggle file explorer">▣</button>',
+      '<button id="editorDiffToggle" class="tool-button" title="Toggle git diff view (not wired yet)" aria-label="Toggle git diff view">',
+      '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4" cy="4" r="2.1"/><circle cx="4" cy="12" r="2.1"/><circle cx="12" cy="8" r="2.1"/><path d="M4 6.1v3.8M6.1 4h2M6.1 12h2"/></svg>',
+      '</button>',
       '<button id="editorSave" class="tool-button primary" title="Save" aria-label="Save">Save</button>',
       '<button id="editorExport" class="tool-button" title="Export PDF" aria-label="Export PDF">Export</button>',
       '<div id="editorHeading" class="editor-heading"><div id="editorFileName" class="editor-file-name">Untitled.typ</div><div id="editorFilePath" class="editor-file-path">No file</div></div>',
@@ -179,6 +182,16 @@ export function createEditor(root, options = {}) {
     }
     return true;
   };
+  const diffToggle = host.querySelector('#editorDiffToggle');
+  if (diffToggle) {
+    try {
+      if (localStorage.getItem('flooty.editor.diffOn') === 'true') diffToggle.classList.add('diff-on');
+    } catch (e) {}
+    diffToggle.addEventListener('click', () => {
+      diffToggle.classList.toggle('diff-on');
+      try { localStorage.setItem('flooty.editor.diffOn', String(diffToggle.classList.contains('diff-on'))); } catch (e) {}
+    });
+  }
   host.querySelector('#editorSave').addEventListener('click', doSave);
   // CodeMirror's bundled keymap has no Mod-s; save at the host level so
   // Ctrl+S (Linux/Win) and Cmd+S (macOS) both work while the editor has focus.
