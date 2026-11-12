@@ -43,6 +43,7 @@ export function createEditor(root, options = {}) {
     '<div id="editorStatus" class="editor-status" role="status">Ready</div>'
   ].join('');
   if (treeHidden) host.classList.add('tree-hidden');
+  if (treeHidden) host.querySelector('#editorToggleTree')?.remove();
   root.appendChild(host);
 
   const pasteHandler = EditorView.domEventHandlers({
