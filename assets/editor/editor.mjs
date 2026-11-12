@@ -22,6 +22,7 @@ function callJulia(name, args) {
 export function createEditor(root, options = {}) {
   const session = options.session || 'editor';
   const initialDoc = options.doc || '';
+  const treeHidden = options.treeHidden === true;
   const host = document.createElement('div');
   host.className = 'flooty-editor';
   host.dataset.session = session;
@@ -41,6 +42,7 @@ export function createEditor(root, options = {}) {
     '<div id="editorHost" class="editor-host"><div id="editorMount" class="editor-mount"></div></div>',
     '<div id="editorStatus" class="editor-status" role="status">Ready</div>'
   ].join('');
+  if (treeHidden) host.classList.add('tree-hidden');
   root.appendChild(host);
 
   const pasteHandler = EditorView.domEventHandlers({
@@ -74,7 +76,7 @@ export function createEditor(root, options = {}) {
     dirty: false,
     ready: false,
     applyingExternalChange: false,
-    fileTreeVisible: true,
+    fileTreeVisible: !treeHidden,
     treeRoot: null
   };
 

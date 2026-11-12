@@ -28,7 +28,7 @@ export function mountEditorLayer(host, options = {}) {
     section.innerHTML = template;
     root.appendChild(section);
     const editorHost = section.querySelector('.flooty-editor-shell');
-    const api = createEditor(editorHost, { session: sessionId, doc: '' });
+    const api = createEditor(editorHost, { session: sessionId, doc: '', treeHidden: !!(options && options.treeHidden) });
     instance = { section, api };
     instances.set(sessionId, instance);
     state.current = sessionId;
