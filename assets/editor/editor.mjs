@@ -161,7 +161,7 @@ export function createEditor(root, options = {}) {
     host.classList.toggle('tree-hidden', !state.fileTreeVisible);
     view.focus();
   });
-  host.querySelector('#editorSave').addEventListener('click', () => {
+  const doSave = () => {
     if (state.currentPath) {
       setStatus('Saving…');
       callJulia('flootyEditorEvent', JSON.stringify({ kind: 'save', session, path: state.currentPath, content: view.state.doc.toString() }))
@@ -176,7 +176,18 @@ export function createEditor(root, options = {}) {
         .then(result => { if (result && result.path) setDocument(result); })
         .catch(error => setStatus(String(error && error.message || error), 'error'));
     }
-  });
+    return true;
+  };
+  host.querySelector('#editorSave').addEventListener('click', doSave);
+  // CodeMirror's bundled keymap has no Mod-s; save at the host level so
+  // Ctrl+S (Linux/Win) and Cmd+S (macOS) both work while the editor has focus.
+  host.addEventListener('keydown', event => {
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && String(event.key).toLowerCase() === 's') {
+      event.preventDefault();
+      event.stopPropagation();
+      doSave();
+    }
+  }, true);
   host.querySelector('#editorExport').addEventListener('click', () => {
     setStatus('Exporting PDF…');
     callJulia('flootyTypstExport', JSON.stringify({ session, path: state.currentPath }))
