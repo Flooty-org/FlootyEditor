@@ -160,11 +160,14 @@ export function createEditor(root, options = {}) {
     setStatus(error || `${path} has a problem`, kind || 'error');
   };
 
-  host.querySelector('#editorToggleTree').addEventListener('click', () => {
-    state.fileTreeVisible = !state.fileTreeVisible;
-    host.classList.toggle('tree-hidden', !state.fileTreeVisible);
-    view.focus();
-  });
+  const toggleTree = host.querySelector('#editorToggleTree');
+  if (toggleTree) {
+    toggleTree.addEventListener('click', () => {
+      state.fileTreeVisible = !state.fileTreeVisible;
+      host.classList.toggle('tree-hidden', !state.fileTreeVisible);
+      view.focus();
+    });
+  }
   const doSave = () => {
     if (state.currentPath) {
       setStatus('Saving…');
