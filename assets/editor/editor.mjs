@@ -32,6 +32,9 @@ export function createEditor(root, options = {}) {
       '<button id="editorDiffToggle" class="tool-button" title="Toggle git diff view (not wired yet)" aria-label="Toggle git diff view">',
       '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4" cy="4" r="2.1"/><circle cx="4" cy="12" r="2.1"/><circle cx="12" cy="8" r="2.1"/><path d="M4 6.1v3.8M6.1 4h2M6.1 12h2"/></svg>',
       '</button>',
+      '<button id="editorWrapToggle" class="tool-button wrap-toggle" title="Disable word wrap" aria-label="Toggle word wrap" aria-pressed="true">',
+      '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11"/><path d="M2.5 8h8.5a2 2 0 1 1 0 4H8"/><path d="M9.6 10.4 8 12l1.6 1.6"/><path d="M2.5 12h3"/></svg>',
+      '</button>',
       '<button id="editorSave" class="tool-button primary" title="Save" aria-label="Save">Save</button>',
       '<button id="editorExport" class="tool-button" title="Export PDF" aria-label="Export PDF">Export</button>',
       '<div id="editorHeading" class="editor-heading"><div id="editorFileName" class="editor-file-name">Untitled.typ</div><div id="editorFilePath" class="editor-file-path">No file</div></div>',
@@ -64,7 +67,11 @@ export function createEditor(root, options = {}) {
     }
   });
 
-  const customExtensions = [...editorExtensions, pasteHandler];
+  let wordWrap = true;
+  try { wordWrap = localStorage.getItem('flooty.editor.wrap') !== 'false'; } catch (e) {}
+  const wrapExtensions = () => wordWrap
+    ? [...editorExtensions, pasteHandler, EditorView.lineWrapping]
+    : [...editorExtensions, pasteHandler];
 
   const mount = host.querySelector('#editorMount');
   const fileNameEl = host.querySelector('#editorFileName');
@@ -119,7 +126,7 @@ export function createEditor(root, options = {}) {
 
   const view = new EditorView({
     parent: mount,
-    state: EditorState.create({ doc: initialDoc, extensions: customExtensions }),
+    state: EditorState.create({ doc: initialDoc, extensions: wrapExtensions() }),
     dispatch(transaction) {
       const previous = view.state.doc.toString();
       view.update([transaction]);
@@ -195,6 +202,28 @@ export function createEditor(root, options = {}) {
       try { localStorage.setItem('flooty.editor.diffOn', String(diffToggle.classList.contains('diff-on'))); } catch (e) {}
     });
   }
+  const wrapToggle = host.querySelector('#editorWrapToggle');
+  const syncWrapToggle = () => {
+    wrapToggle.classList.toggle('is-on', wordWrap);
+    wrapToggle.setAttribute('aria-pressed', String(wordWrap));
+    const label = wordWrap ? 'Disable word wrap' : 'Enable word wrap';
+    wrapToggle.title = label;
+    wrapToggle.setAttribute('aria-label', label);
+  };
+  syncWrapToggle();
+  wrapToggle.addEventListener('click', () => {
+    wordWrap = !wordWrap;
+    const scrollTop = view.scrollDOM.scrollTop;
+    view.setState(EditorState.create({
+      doc: view.state.doc,
+      selection: view.state.selection,
+      extensions: wrapExtensions()
+    }));
+    view.scrollDOM.scrollTop = scrollTop;
+    syncWrapToggle();
+    try { localStorage.setItem('flooty.editor.wrap', String(wordWrap)); } catch (e) {}
+    view.focus();
+  });
   host.querySelector('#editorSave').addEventListener('click', doSave);
   // CodeMirror's bundled keymap has no Mod-s; save at the host level so
   // Ctrl+S (Linux/Win) and Cmd+S (macOS) both work while the editor has focus.
