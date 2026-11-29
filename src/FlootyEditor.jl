@@ -2,10 +2,14 @@ module FlootyEditor
 
 using Dates
 using UUIDs
+using JSON
+using StructUtils
+import FlootyAbstract
 import FlootyAbstract: AbstractSessionLayer, SessionLayerDescriptor, register_session_layer!
 
-export EditorLayerError, EditorEvent, EditorSession
-export editor_assets, editor_asset, editor_url, register_editor_layer!
+export EditorLayerError, EditorEvent, EditorSession, EditorChange, ReviewComment, EditorStateView
+export add_review_comment!, resolve_review_comment!, close_review_comment!, delete_review_comment!, review_comments, review_comments_for_paths, format_review_comments, recent_changes
+export editor_assets, editor_asset, editor_url, register_editor_layer!, register_ui_bindings!, add_editor_tab_ui!
 export open_editor, close_editor!, close_all_editors!, editor_session, editor_sessions, editor_state
 export set_file!, set_content!, get_content, update_content!, mark_saved!, mark_dirty!
 export set_selection!, set_cursor!, insert_text!, replace_range!, goto_line!
@@ -22,6 +26,27 @@ struct EditorEvent
     kind::Symbol
     payload::Dict{String,Any}
     timestamp::DateTime
+end
+
+struct EditorChange
+    path::String
+    source::String
+    before::String
+    after::String
+    timestamp::DateTime
+end
+
+mutable struct ReviewComment
+    id::String
+    path::String
+    line::Int
+    end_line::Int
+    body::String
+    parent_id::String
+    author::String
+    status::String
+    resolved::Bool
+    created_at::DateTime
 end
 
 mutable struct EditorSession <: AbstractSessionLayer
@@ -43,6 +68,8 @@ mutable struct EditorSession <: AbstractSessionLayer
     column::Int
     created_at::Float64
     viewer_version::String
+    recent_changes::Vector{EditorChange}
+    review_comments::Vector{ReviewComment}
 end
 
 function EditorSession(id::AbstractString, path::AbstractString = ""; parent::Union{Nothing,AbstractString} = nothing,
@@ -59,7 +86,7 @@ function EditorSession(id::AbstractString, path::AbstractString = ""; parent::Un
     sessionUrl = url === nothing ? editor_url(sid) : String(url)
     EditorSession(sid, parentString, String[], filepath, String(project_root), sessionUrl, status,
                   Symbol[:editor, :chat], :editor, String(language), false, contents, 0, 0, 1, 1,
-                  time(), String(viewer_version))
+                  time(), String(viewer_version), EditorChange[], ReviewComment[])
 end
 
 const EDITOR_SESSIONS = Dict{String,EditorSession}()
@@ -87,9 +114,10 @@ end
 
 function open_editor(path::AbstractString = ""; id::AbstractString = "editor-" * string(uuid4()),
                       parent::Union{Nothing,AbstractString} = nothing,
-                      project_root::AbstractString = dirname(String(path)))
+                      project_root::AbstractString = dirname(String(path)),
+                      allow_missing::Bool = false)
     path = strip(String(path))
-    if !isempty(path) && !ispath(path)
+    if !allow_missing && !isempty(path) && !ispath(path)
         throw(EditorLayerError("editor path not found: $path"))
     end
     session = EditorSession(String(id), path; parent = parent, project_root = project_root)
@@ -113,26 +141,51 @@ editor_sessions() = lock(EDITOR_LOCK) do
     collect(values(EDITOR_SESSIONS))
 end
 
+StructUtils.@defaults struct EditorStateView
+    id::String
+    parent::Union{Nothing,String}
+    children::Vector{String}
+    path::String
+    project_root::String
+    url::String
+    status::String
+    interfaces::Vector{Symbol}
+    layout::Symbol
+    language::String
+    dirty::Bool
+    content::String
+    selection_start::Int
+    selection_end::Int
+    line::Int
+    column::Int
+    created_at::Float64
+    viewer_version::String
+    recent_changes::Vector{EditorChange}
+    review_comments::Vector{ReviewComment}
+end
+
 function editor_state(session::EditorSession)
-    Dict{String,Any}(
-        "id" => session.id,
-        "parent" => session.parent,
-        "children" => copy(session.children),
-        "path" => session.path,
-        "project_root" => session.project_root,
-        "url" => session.url,
-        "status" => session.status,
-        "interfaces" => [String(iface) for iface in session.interfaces],
-        "layout" => String(session.layout),
-        "language" => session.language,
-        "dirty" => session.dirty,
-        "content" => session.content,
-        "selection_start" => session.selection_start,
-        "selection_end" => session.selection_end,
-        "line" => session.line,
-        "column" => session.column,
-        "created_at" => session.created_at,
-        "viewer_version" => session.viewer_version
+    EditorStateView(
+        session.id,
+        session.parent,
+        copy(session.children),
+        session.path,
+        session.project_root,
+        session.url,
+        session.status,
+        copy(session.interfaces),
+        session.layout,
+        session.language,
+        session.dirty,
+        session.content,
+        session.selection_start,
+        session.selection_end,
+        session.line,
+        session.column,
+        session.created_at,
+        session.viewer_version,
+        copy(session.recent_changes),
+        copy(session.review_comments),
     )
 end
 
@@ -153,10 +206,11 @@ _emit(session::EditorSession, kind::Symbol, payload::Dict{String,Any} = Dict{Str
     event
 end
 
-function set_file!(session::EditorSession, path::AbstractString; read_content::Bool = true)
+function set_file!(session::EditorSession, path::AbstractString;
+                   read_content::Bool = true, allow_missing::Bool = false)
     path = strip(String(path))
     isempty(path) && throw(EditorLayerError("editor path cannot be empty"))
-    ispath(path) || throw(EditorLayerError("editor path not found: $path"))
+    allow_missing || ispath(path) || throw(EditorLayerError("editor path not found: $path"))
     contents = read_content && isfile(path) ? read(path, String) : ""
     lock(EDITOR_LOCK) do
         session.path = path
@@ -174,13 +228,121 @@ function set_file!(session::EditorSession, path::AbstractString; read_content::B
     session
 end
 
+function _record_editor_change!(session::EditorSession, source::AbstractString, before::AbstractString, after::AbstractString)
+    before == after && return session
+    change = EditorChange(session.path, String(source), String(before), String(after), now(UTC))
+    lock(EDITOR_LOCK) do
+        push!(session.recent_changes, change)
+        length(session.recent_changes) > 50 &&
+            deleteat!(session.recent_changes, 1:length(session.recent_changes) - 50)
+    end
+    _emit(session, :change_recorded, Dict{String,Any}(
+        "path" => change.path,
+        "source" => change.source,
+        "before" => change.before,
+        "after" => change.after,
+    ))
+    return session
+end
+
+function add_review_comment!(session::EditorSession, path::AbstractString, line::Integer,
+                             body::AbstractString; end_line::Integer = line,
+                             parent_id::AbstractString = "", author::AbstractString = "user",
+                             status::AbstractString = "open")
+    text = strip(String(body))
+    isempty(text) && throw(EditorLayerError("review comment cannot be empty"))
+    firstLine = Int(line)
+    lastLine = max(firstLine, Int(end_line))
+    comment = ReviewComment("review-" * string(uuid4()), String(path), firstLine, lastLine, String(text),
+                            String(parent_id), String(author), String(status), false, now(UTC))
+    lock(EDITOR_LOCK) do
+        push!(session.review_comments, comment)
+    end
+    _emit(session, :review_comment, Dict{String,Any}(
+        "id" => comment.id,
+        "path" => comment.path,
+        "line" => comment.line,
+        "end_line" => comment.end_line,
+        "body" => comment.body,
+        "parent_id" => comment.parent_id,
+        "author" => comment.author,
+        "status" => comment.status,
+    ))
+    return comment
+end
+
+function resolve_review_comment!(session::EditorSession, id::AbstractString)
+    lock(EDITOR_LOCK) do
+        for comment in session.review_comments
+            comment.id == String(id) || continue
+            comment.resolved = true
+            _emit(session, :review_comment_resolved, Dict{String,Any}("id" => comment.id, "path" => comment.path))
+            return comment
+        end
+    end
+    nothing
+end
+
+function close_review_comment!(session::EditorSession, id::AbstractString)
+    lock(EDITOR_LOCK) do
+        for comment in session.review_comments
+            comment.id == String(id) || continue
+            comment.status = "closed"
+            _emit(session, :review_comment_closed, Dict{String,Any}("id" => comment.id, "path" => comment.path))
+            return comment
+        end
+    end
+    nothing
+end
+
+function delete_review_comment!(session::EditorSession, id::AbstractString)
+    removed = String(id)
+    lock(EDITOR_LOCK) do
+        filter!(comment -> comment.id != removed && comment.parent_id != removed,
+                session.review_comments)
+    end
+    _emit(session, :review_comment_deleted, Dict{String,Any}("id" => removed))
+    return nothing
+end
+
+review_comments(session::EditorSession) = lock(EDITOR_LOCK) do; copy(session.review_comments); end
+recent_changes(session::EditorSession) = lock(EDITOR_LOCK) do; copy(session.recent_changes); end
+
+review_comments() = lock(EDITOR_LOCK) do
+    out = ReviewComment[]
+    for session in values(EDITOR_SESSIONS)
+        append!(out, session.review_comments)
+    end
+    out
+end
+
+review_comments_for_paths(paths::AbstractVector{<:AbstractString}) = begin
+    wanted = String[String(p) for p in paths]
+    filter(review_comments()) do comment
+        path = String(comment.path)
+        any(root -> path == root || startswith(path, String(root) * "/"), wanted)
+    end
+end
+
+format_review_comments(comments::AbstractVector{<:ReviewComment}) = begin
+    unresolved = filter(c -> !c.resolved, comments)
+    isempty(unresolved) ? "" : join(
+        [begin
+            location = c.end_line > c.line ? "$(c.path):$(c.line)-$(c.end_line)" : "$(c.path):$(c.line)"
+            reply = isempty(c.parent_id) ? "" : " (reply to $(c.parent_id))"
+            "- id=$(c.id) $location$reply: $(c.body) [$(c.author)]"
+        end for c in unresolved], "\n")
+end
+
 function set_content!(session::EditorSession, content::AbstractString; source::AbstractString = "user")
     text = String(content)
+    previous = session.content
     lock(EDITOR_LOCK) do
         session.content = text
         session.dirty = true
         session.status = "editing"
     end
+    source != "viewer" && _record_editor_change!(session, source, previous, text)
     _emit(session, :content, Dict{String,Any}("content" => text, "source" => String(source), "bytes" => ncodeunits(text)))
     session
 end
@@ -271,7 +433,7 @@ function unregister_editor_listener!(session::EditorSession, listener)
 end
 
 function dispatch_editor_command!(session::EditorSession, command::Symbol; kwargs...)
-    command == :open && return set_file!(session, String(get(kwargs, :path, session.path)))
+    command == :open && return set_file!(session, String(get(kwargs, :path, session.path)); allow_missing = true)
     command == :setContent && return set_content!(session, String(get(kwargs, :content, session.content)); source = String(get(kwargs, :source, "user")))
     command == :getContent && return get_content(session)
     command == :save && return mark_saved!(session; path = haskey(kwargs, :path) ? String(kwargs[:path]) : nothing)
@@ -279,6 +441,17 @@ function dispatch_editor_command!(session::EditorSession, command::Symbol; kwarg
     command == :gotoLine && return goto_line!(session, Int(kwargs[:line]))
     command == :insertText && return insert_text!(session, String(kwargs[:text]); offset = Int(get(kwargs, :offset, session.selection_start)), source = String(get(kwargs, :source, "agent")))
     command == :replaceRange && return replace_range!(session, Int(kwargs[:from]), Int(kwargs[:to]), String(kwargs[:text]); source = String(get(kwargs, :source, "agent")))
+    command == :reviewComment && return add_review_comment!(session,
+        String(get(kwargs, :path, session.path)),
+        Int(get(kwargs, :line, session.line)),
+        String(get(kwargs, :body, get(kwargs, :comment, "")));
+        end_line = Int(get(kwargs, :end_line, get(kwargs, :line, session.line))),
+        parent_id = String(get(kwargs, :parent_id, "")),
+        author = String(get(kwargs, :author, "user")),
+        status = String(get(kwargs, :status, "open")))
+    command == :resolveReviewComment && return resolve_review_comment!(session, String(kwargs[:id]))
+    command == :closeReviewComment && return close_review_comment!(session, String(kwargs[:id]))
+    command == :deleteReviewComment && return delete_review_comment!(session, String(kwargs[:id]))
     command == :close && return close_editor!(session)
     throw(EditorLayerError("unsupported editor command: $command"))
 end
@@ -298,7 +471,22 @@ function handle_viewer_event!(session::EditorSession, kind::AbstractString, payl
         return mark_dirty!(session)
     elseif sym == :file_set
         haskey(localDict, "path") || throw(EditorLayerError("missing path"))
-        return set_file!(session, String(localDict["path"]); read_content = get(localDict, "read_content", true))
+        return set_file!(session, String(localDict["path"]); read_content = get(localDict, "read_content", true), allow_missing = true)
+    elseif sym == :review_comment
+        return add_review_comment!(session,
+            String(get(localDict, "path", session.path)),
+            Int(get(localDict, "line", session.line)),
+            String(get(localDict, "body", get(localDict, "comment", "")));
+            end_line = Int(get(localDict, "end_line", get(localDict, "line", session.line))),
+            parent_id = String(get(localDict, "parent_id", "")),
+            author = String(get(localDict, "author", "user")),
+            status = String(get(localDict, "status", "open")))
+    elseif sym == :resolve_review_comment
+        return resolve_review_comment!(session, String(get(localDict, "id", "")))
+    elseif sym == :close_review_comment
+        return close_review_comment!(session, String(get(localDict, "id", "")))
+    elseif sym == :delete_review_comment
+        return delete_review_comment!(session, String(get(localDict, "id", "")))
     end
     throw(EditorLayerError("unsupported editor viewer event: $kind"))
 end
@@ -334,6 +522,8 @@ function close_all_editors!()
     nothing
 end
 
+include("ui.jl")
+
 function register_editor_layer!()
     open_layer!(; id = "editor", path = "", project_root = "", kwargs...) = begin
         root = isempty(String(project_root)) ? dirname(String(path)) : String(project_root)
@@ -341,7 +531,7 @@ function register_editor_layer!()
     end
     run_command!(sess, command::Symbol, payload) = dispatch_editor_command!(sess, command; (Symbol(k) => v for (k, v) in payload)...)
     register_session_layer!(SessionLayerDescriptor(
-        :document,
+        :editor,
         "Editor",
         :document,
         Symbol[:chat, :attach, :command, :close, :split],

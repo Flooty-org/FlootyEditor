@@ -1,6 +1,7 @@
 import { EditorState } from './codemirror-editor.mjs';
 import { editorExtensions } from './codemirror-editor.mjs';
 import { EditorView } from './codemirror-editor.mjs';
+import { createCommentComposer } from './review.js';
 
 const debounce = (fn, delay = 150) => {
   let timer = 0;
@@ -29,13 +30,14 @@ export function createEditor(root, options = {}) {
   host.innerHTML = [
     '<div id="editorToolbar" class="editor-toolbar">',
       '<button id="editorToggleTree" class="tool-button" title="Toggle file explorer" aria-label="Toggle file explorer">▣</button>',
-      '<button id="editorDiffToggle" class="tool-button" title="Toggle git diff view (not wired yet)" aria-label="Toggle git diff view">',
+      '<button id="editorDiffToggle" class="tool-button" title="Toggle git diff highlights" aria-label="Toggle git diff highlights" aria-pressed="false">',
       '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4" cy="4" r="2.1"/><circle cx="4" cy="12" r="2.1"/><circle cx="12" cy="8" r="2.1"/><path d="M4 6.1v3.8M6.1 4h2M6.1 12h2"/></svg>',
       '</button>',
       '<button id="editorWrapToggle" class="tool-button wrap-toggle" title="Disable word wrap" aria-label="Toggle word wrap" aria-pressed="true">',
       '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11"/><path d="M2.5 8h8.5a2 2 0 1 1 0 4H8"/><path d="M9.6 10.4 8 12l1.6 1.6"/><path d="M2.5 12h3"/></svg>',
       '</button>',
       '<button id="editorSave" class="tool-button primary" title="Save" aria-label="Save">Save</button>',
+      '<button id="editorSaveAs" class="tool-button" title="Save as…" aria-label="Save as">Save as…</button>',
       '<button id="editorExport" class="tool-button" title="Export PDF" aria-label="Export PDF">Export</button>',
       '<div id="editorHeading" class="editor-heading"><div id="editorFileName" class="editor-file-name">Untitled.typ</div><div id="editorFilePath" class="editor-file-path">No file</div></div>',
       '<div id="editorDirty" class="editor-dirty" title="Unsaved changes">●</div>',
@@ -46,6 +48,7 @@ export function createEditor(root, options = {}) {
       '<div id="editorFileList" class="editor-file-list" role="tree" aria-label="Files"></div>',
     '</aside>',
     '<div id="editorHost" class="editor-host"><div id="editorMount" class="editor-mount"></div></div>',
+    '<button id="editorCommentBubble" class="editor-comment-bubble" type="button" title="Comment on this line" aria-label="Comment on this line" hidden>+</button>',
     '<div id="editorStatus" class="editor-status" role="status">Ready</div>'
   ].join('');
   if (treeHidden) host.classList.add('tree-hidden');
@@ -81,6 +84,7 @@ export function createEditor(root, options = {}) {
   const treeEl = host.querySelector('#editorTree');
   const treeRootEl = host.querySelector('#editorTreeRoot');
   const listEl = host.querySelector('#editorFileList');
+  const bubble = host.querySelector('#editorCommentBubble');
   const state = {
     currentPath: null,
     currentName: null,
@@ -88,8 +92,19 @@ export function createEditor(root, options = {}) {
     ready: false,
     applyingExternalChange: false,
     fileTreeVisible: !treeHidden,
-    treeRoot: null
+    treeRoot: null,
+    projectRoot: null
   };
+
+  let diffOn = false;
+  try { diffOn = localStorage.getItem('flooty.editor.diffOn') === 'true'; } catch (e) {}
+  let diffAdded = new Set();
+  let diffRemoved = new Set();
+  let recentLines = new Set();
+  let recentTimer = 0;
+  let bubbleLine = 0;
+  let bubbleTop = 0;
+  let bubbleLeft = 42;
 
   const updateDirty = (dirty) => {
     state.dirty = Boolean(dirty);
@@ -107,8 +122,8 @@ export function createEditor(root, options = {}) {
       fileNameEl.textContent = parts[parts.length - 1] || 'Untitled.typ';
       filePathEl.textContent = String(path);
     } else {
-      fileNameEl.textContent = 'Untitled.typ';
-      filePathEl.textContent = 'No file';
+      fileNameEl.textContent = 'Untitled';
+      filePathEl.textContent = state.projectRoot || 'No file';
     }
   };
   const selectTreeItem = (path) => {
@@ -124,10 +139,68 @@ export function createEditor(root, options = {}) {
       .catch(() => {});
   }, 120);
 
-  const view = new EditorView({
+  let view = null;
+  let updateCommentBubbleFromSelection = () => {};
+
+  const applyLineHighlights = () => {
+    if (!view) return;
+    const lines = view.contentDOM.querySelectorAll('.cm-line');
+    if (!lines.length) return;
+    let firstLine = 1;
+    try { firstLine = view.state.doc.lineAt(view.viewport.from).number; } catch (e) {}
+    lines.forEach((lineEl, index) => {
+      const lineNo = firstLine + index;
+      lineEl.classList.toggle('cm-diff-add', diffOn && diffAdded.has(lineNo));
+      lineEl.classList.toggle('cm-diff-del', diffOn && diffRemoved.has(lineNo));
+      lineEl.classList.toggle('cm-recent-change', recentLines.has(lineNo));
+    });
+  };
+
+  const highlightChangedLines = (before, after) => {
+    window.clearTimeout(recentTimer);
+    recentLines.clear();
+    if (before === after) { applyLineHighlights(); return; }
+    const a = String(before).split('\n');
+    const b = String(after).split('\n');
+    let prefix = 0;
+    while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix += 1;
+    let suffix = 0;
+    while (suffix < a.length - prefix && suffix < b.length - prefix &&
+           a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) suffix += 1;
+    const first = prefix + 1;
+    const last = b.length - suffix;
+    for (let line = first; line <= last; line += 1) recentLines.add(line);
+    applyLineHighlights();
+    recentTimer = window.setTimeout(() => {
+      recentLines.clear();
+      applyLineHighlights();
+    }, 2200);
+  };
+
+  const refreshDiff = async () => {
+    if (!view) return;
+    if (!diffOn || !state.currentPath) {
+      diffAdded.clear();
+      diffRemoved.clear();
+      applyLineHighlights();
+      return;
+    }
+    const result = await callJulia('flootyEditorGitDiff', JSON.stringify({ session, path: state.currentPath })).catch(() => null);
+    if (!result || result.success === false) {
+      diffAdded.clear();
+      diffRemoved.clear();
+    } else {
+      diffAdded = new Set((result.added || []).map(Number));
+      diffRemoved = new Set((result.removed || []).map(Number));
+    }
+    applyLineHighlights();
+  };
+
+  view = new EditorView({
     parent: mount,
     state: EditorState.create({ doc: initialDoc, extensions: wrapExtensions() }),
     dispatch(transaction) {
+      if (!view) return;
       const previous = view.state.doc.toString();
       view.update([transaction]);
       const next = view.state.doc.toString();
@@ -142,21 +215,168 @@ export function createEditor(root, options = {}) {
         const startLine = beforeLine.length;
         const startCol = beforeLine[beforeLine.length - 1].length;
         sendSelection({ from: selection.from, to: selection.to, line: startLine, column: startCol + 1 });
+        updateCommentBubbleFromSelection();
       }
+      applyLineHighlights();
     }
   });
 
-  const setDocument = ({ path = null, content = '', language = 'typst', saved = true } = {}) => {
+  const commentComposer = createCommentComposer({
+    host,
+    callJulia,
+    getSelection: () => {
+      const selection = view.state.selection.main;
+      const first = view.state.doc.lineAt(selection.from).number;
+      const last = view.state.doc.lineAt(selection.to).number;
+      return { line: Math.min(first, last), endLine: Math.max(first, last) };
+    },
+    getPath: () => state.currentPath,
+    getLineCoords: (line) => {
+      if (!view) return null;
+      const info = view.state.doc.line(Math.max(1, Number(line) || 1));
+      let coords = null;
+      try { coords = view.coordsAtPos(info.from); } catch (e) {}
+      if (!coords) return null;
+      const hostRect = host.getBoundingClientRect();
+      return {
+        top: coords.top - hostRect.top,
+        bottom: coords.bottom - hostRect.top,
+        left: coords.left - hostRect.left,
+        right: coords.right - hostRect.left,
+      };
+    },
+    getLineRangeCoords: (first, last) => {
+      if (!view) return null;
+      const start = view.state.doc.line(Math.max(1, Number(first) || 1));
+      const stop = view.state.doc.line(Math.max(start.number, Number(last) || start.number));
+      let startCoords = null;
+      let stopCoords = null;
+      try { startCoords = view.coordsAtPos(start.from); } catch (e) {}
+      try { stopCoords = view.coordsAtPos(stop.to); } catch (e) {}
+      if (!startCoords || !stopCoords) return null;
+      const hostRect = host.getBoundingClientRect();
+      return {
+        top: startCoords.top - hostRect.top,
+        bottom: stopCoords.bottom - hostRect.top,
+        left: startCoords.left - hostRect.left,
+        right: startCoords.right - hostRect.left,
+      };
+    },
+    getLineElement: (line) => {
+      if (!view) return null;
+      try {
+        const first = view.state.doc.lineAt(view.viewport.from).number;
+        const lines = view.contentDOM.querySelectorAll('.cm-line');
+        return lines[Math.max(0, Number(line) - first)] || null;
+      } catch (e) {
+        return null;
+      }
+    },
+  });
+
+  const hideCommentBubble = () => {
+    bubbleLine = 0;
+    bubble.hidden = true;
+    bubble.classList.remove('is-visible');
+  };
+
+  const showCommentBubble = (line) => {
+    if (!view) return;
+    const lineInfo = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)));
+    let coords = null;
+    try { coords = view.coordsAtPos(lineInfo.from); } catch (e) {}
+    if (!coords) { hideCommentBubble(); return; }
+    const hostRect = host.getBoundingClientRect();
+    const mountRect = mount.getBoundingClientRect();
+    const gutter = view.scrollDOM.querySelector('.cm-gutters');
+    const gutterWidth = gutter ? gutter.getBoundingClientRect().width : 44;
+    bubbleTop = coords.top - hostRect.top;
+    bubbleLine = lineInfo.number;
+    bubbleLeft = mountRect.left - hostRect.left + gutterWidth - 24;
+    bubble.style.left = `${Math.max(4, bubbleLeft)}px`;
+    bubble.style.top = `${Math.max(4, bubbleTop - 9)}px`;
+    bubble.hidden = false;
+    bubble.classList.add('is-visible');
+  };
+
+  updateCommentBubbleFromSelection = () => {
+    if (!view) return;
+    const selection = view.state.selection.main;
+    if (selection.empty) {
+      if (!bubbleLine) hideCommentBubble();
+      return;
+    }
+    showCommentBubble(view.state.doc.lineAt(selection.from).number);
+  };
+
+  bubble.addEventListener('mouseleave', () => {
+    if (view.state.selection.main.empty) hideCommentBubble();
+  });
+
+  bubble.addEventListener('click', () => {
+    const selection = view.state.selection.main;
+    let first = bubbleLine;
+    let last = bubbleLine;
+    if (!selection.empty) {
+      first = view.state.doc.lineAt(selection.from).number;
+      last = view.state.doc.lineAt(selection.to).number;
+    } else if (!first) {
+      return;
+    } else {
+      const lineInfo = view.state.doc.line(first);
+      view.dispatch({ selection: { anchor: lineInfo.from } });
+    }
+    commentComposer.open(first, last);
+    hideCommentBubble();
+  });
+
+  view.scrollDOM.addEventListener('mousemove', event => {
+    const rect = view.scrollDOM.getBoundingClientRect();
+    const gutter = view.scrollDOM.querySelector('.cm-gutters');
+    const gutterWidth = gutter ? gutter.getBoundingClientRect().width : 44;
+    if (event.clientX <= rect.left + gutterWidth + 8) {
+      let pos = null;
+      try { pos = view.posAtCoords({ x: event.clientX, y: event.clientY }); } catch (e) {}
+      if (pos !== null && pos !== undefined) {
+        showCommentBubble(view.state.doc.lineAt(pos).number);
+        return;
+      }
+    }
+    if (view.state.selection.main.empty && !bubbleLine) hideCommentBubble();
+  }, { passive: true });
+
+  view.scrollDOM.addEventListener('mouseleave', event => {
+    const to = event.relatedTarget;
+    if (to && typeof to.closest === 'function' &&
+        to.closest('.editor-comments-panel, .editor-comment-bubble')) return;
+    if (view.state.selection.main.empty) hideCommentBubble();
+  });
+
+  view.scrollDOM.addEventListener('scroll', () => {
+    window.requestAnimationFrame(() => {
+      applyLineHighlights();
+      commentComposer.reposition();
+      if (!view.state.selection.main.empty) updateCommentBubbleFromSelection();
+      else if (bubbleLine) showCommentBubble(bubbleLine);
+    });
+  }, { passive: true });
+
+  const setDocument = ({ path = null, content = '', language = 'typst', saved = true, projectRoot = null } = {}) => {
+    const before = view.state.doc.toString();
     state.applyingExternalChange = true;
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: String(content || '') }, selection: { anchor: 0 } });
     state.applyingExternalChange = false;
+    if (projectRoot) state.projectRoot = String(projectRoot);
     state.currentPath = path ? String(path) : null;
     state.currentName = state.currentPath ? state.currentPath.split(/[\\/]/).filter(Boolean).pop() : null;
     updateHeading(state.currentPath);
     updateDirty(!saved);
     selectTreeItem(state.currentPath);
+    highlightChangedLines(before, String(content || ''));
     refreshFiles();
+    refreshDiff();
     view.focus();
+    updateCommentBubbleFromSelection();
   };
   const getDocument = () => ({ path: state.currentPath, content: view.state.doc.toString(), dirty: state.dirty });
   const revealFile = ({ path, kind, error = '' }) => {
@@ -175,33 +395,65 @@ export function createEditor(root, options = {}) {
       view.focus();
     });
   }
+  const promptSavePath = async () => {
+    const root = state.projectRoot || state.treeRoot || fileRoot(state.currentPath) || '';
+    const fallback = root ? root.replace(/[\\/]+$/, '') + '/untitled.txt' : 'untitled.txt';
+    const answer = typeof window.flootyPrompt === 'function'
+      ? await window.flootyPrompt('Save as', 'File path', fallback).catch(() => null)
+      : window.prompt('Save as', fallback);
+    return answer ? String(answer).trim() : '';
+  };
+  const doSaveAs = async () => {
+    const path = await promptSavePath();
+    if (!path) return true;
+    const content = view.state.doc.toString();
+    setStatus('Saving…');
+    try {
+      const result = await callJulia('flootyEditorEvent', JSON.stringify({ kind: 'saveAs', session, path, content }));
+      if (result && result.success === false) throw new Error(result.error || 'save failed');
+      const root = state.projectRoot || state.treeRoot || fileRoot(state.currentPath) || '';
+      const shownPath = root && !String(path).startsWith('/')
+        ? root.replace(/[\\/]+$/, '') + '/' + path
+        : path;
+      setDocument({ path: shownPath, content, saved: true });
+      setStatus('Saved');
+    } catch (error) {
+      setStatus(String(error && error.message || error), 'error');
+    }
+    return true;
+  };
   const doSave = () => {
     if (state.currentPath) {
       setStatus('Saving…');
       callJulia('flootyEditorEvent', JSON.stringify({ kind: 'save', session, path: state.currentPath, content: view.state.doc.toString() }))
         .then(result => {
-          if (result && result.ok === false) throw new Error(result.error || 'save failed');
+          if (result && result.success === false) throw new Error(result.error || 'save failed');
           updateDirty(false);
           setStatus('Saved');
+          refreshDiff();
         })
         .catch(error => setStatus(String(error && error.message || error), 'error'));
     } else {
-      callJulia('flootyEditorEvent', JSON.stringify({ kind: 'saveAs', session, content: view.state.doc.toString() }))
-        .then(result => { if (result && result.path) setDocument(result); })
-        .catch(error => setStatus(String(error && error.message || error), 'error'));
+      doSaveAs();
     }
     return true;
   };
   const diffToggle = host.querySelector('#editorDiffToggle');
+  const syncDiffToggle = () => {
+    if (!diffToggle) return;
+    diffToggle.classList.toggle('diff-on', diffOn);
+    diffToggle.setAttribute('aria-pressed', String(diffOn));
+  };
+  syncDiffToggle();
   if (diffToggle) {
-    try {
-      if (localStorage.getItem('flooty.editor.diffOn') === 'true') diffToggle.classList.add('diff-on');
-    } catch (e) {}
     diffToggle.addEventListener('click', () => {
-      diffToggle.classList.toggle('diff-on');
-      try { localStorage.setItem('flooty.editor.diffOn', String(diffToggle.classList.contains('diff-on'))); } catch (e) {}
+      diffOn = !diffOn;
+      try { localStorage.setItem('flooty.editor.diffOn', String(diffOn)); } catch (e) {}
+      syncDiffToggle();
+      refreshDiff();
     });
   }
+  if (diffOn) refreshDiff();
   const wrapToggle = host.querySelector('#editorWrapToggle');
   const syncWrapToggle = () => {
     wrapToggle.classList.toggle('is-on', wordWrap);
@@ -223,10 +475,11 @@ export function createEditor(root, options = {}) {
     syncWrapToggle();
     try { localStorage.setItem('flooty.editor.wrap', String(wordWrap)); } catch (e) {}
     view.focus();
+    applyLineHighlights();
   });
   host.querySelector('#editorSave').addEventListener('click', doSave);
-  // CodeMirror's bundled keymap has no Mod-s; save at the host level so
-  // Ctrl+S (Linux/Win) and Cmd+S (macOS) both work while the editor has focus.
+  const saveAsButton = host.querySelector('#editorSaveAs');
+  if (saveAsButton) saveAsButton.addEventListener('click', doSaveAs);
   host.addEventListener('keydown', event => {
     if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && String(event.key).toLowerCase() === 's') {
       event.preventDefault();
@@ -267,11 +520,11 @@ export function createEditor(root, options = {}) {
   }
 
   function refreshFiles() {
-    if (!state.currentPath) return;
-    state.treeRoot = state.treeRoot || fileRoot(state.currentPath);
+    if (!state.currentPath && !state.projectRoot) return;
+    state.treeRoot = state.treeRoot || state.projectRoot || fileRoot(state.currentPath);
     updateTreeRoot();
 
-    callJulia('flootyEditorListFiles', JSON.stringify({ session, path: state.currentPath, root: state.treeRoot }))
+    callJulia('flootyEditorListFiles', JSON.stringify({ session, path: state.currentPath || '', root: state.treeRoot }))
       .then(result => {
         if (result && Array.isArray(result.files)) api.refreshTree(result.files);
       })
@@ -330,10 +583,12 @@ export function createEditor(root, options = {}) {
       }
     },
     setStatus,
+    refreshReview: () => { refreshDiff(); commentComposer.refresh(); },
     focus: () => view.focus(),
     destroy: () => { view.destroy(); host.remove(); }
   };
   state.ready = true;
   setStatus('Ready');
+  applyLineHighlights();
   return api;
 }
