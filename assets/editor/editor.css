@@ -1153,7 +1153,7 @@
 .flooty-editor .cm-scroller {
   font-family: "SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Monaco, "Cascadia Code", monospace !important;
   font-size: 13px !important;
-  line-height: 1.6 !important;
+  line-height: 1.45 !important;
   font-variant-ligatures: none;
   -webkit-font-smoothing: antialiased;
 }
