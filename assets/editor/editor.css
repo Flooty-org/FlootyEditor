@@ -1151,8 +1151,8 @@
 
 /* ---- professional code typography + gapless selection ------------------ */
 .flooty-editor .cm-scroller {
-  font-family: "SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Monaco, "Cascadia Code", monospace !important;
-  font-size: 13px !important;
+  font-family: var(--editor-font, "SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Monaco, "Cascadia Code", monospace) !important;
+  font-size: var(--editor-font-size, 13px) !important;
   line-height: 1.45 !important;
   font-variant-ligatures: none;
   -webkit-font-smoothing: antialiased;
@@ -1195,3 +1195,94 @@
   cursor: pointer;
 }
 .flooty-editor .editor-sel-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+
+/* ---- FAB morph: circular button grows UPWARD into a rounded panel ------ */
+.flooty-editor .editor-fab {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  width: 38px;
+  max-height: 38px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(120, 170, 255, 0.16);
+  border: 1px solid rgba(160, 200, 255, 0.32);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  transition: width 200ms ease, max-height 220ms ease, border-radius 200ms ease, background 140ms ease, padding 200ms ease;
+}
+.flooty-editor .editor-fab.fab-open {
+  width: 134px;
+  max-height: 420px;
+  padding: 8px;
+  gap: 6px;
+  border-radius: 18px;
+  background: rgba(26, 30, 42, 0.80);
+}
+.flooty-editor .editor-fab-menu {
+  position: static;
+  right: auto;
+  bottom: auto;
+  display: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  max-width: none;
+  width: auto;
+  padding: 0;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: none;
+}
+.flooty-editor .editor-fab.fab-open .editor-fab-menu { display: flex; padding: 0; }
+.flooty-editor .editor-fab-action {
+  width: 100%;
+  height: 30px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 8px;
+}
+.flooty-editor .editor-fab-toggle {
+  position: relative;
+  flex: none;
+  align-self: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: rgba(236, 242, 255, 0.92);
+}
+.flooty-editor .editor-fab.fab-open .editor-fab-toggle { background: rgba(120, 170, 255, 0.18); }
+.flooty-editor .editor-fab.fab-open .editor-fab-toggle svg { transform: rotate(180deg); }
+.flooty-editor .editor-fab-select {
+  width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 7px;
+  color: rgba(236, 242, 255, 0.92);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font: 11px/1.2 var(--sans, ui-sans-serif, sans-serif);
+  outline: none;
+  cursor: pointer;
+}
+.flooty-editor .editor-fab-select:hover { background: rgba(255, 255, 255, 0.14); }
+.flooty-editor .editor-fab-select option { color: #1a1d24; }

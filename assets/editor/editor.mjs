@@ -44,6 +44,17 @@ export function createEditor(root, options = {}) {
         '<button id="editorFabWrap" class="editor-fab-action" type="button" title="Toggle word wrap" aria-label="Toggle word wrap" aria-pressed="false">',
           '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11"/><path d="M2.5 8h8.5a2 2 0 1 1 0 4H8"/><path d="M9.6 10.4 8 12l1.6 1.6"/><path d="M2.5 12h3"/></svg>',
         '</button>',
+        '<select id="editorFabFont" class="editor-fab-select" title="Font" aria-label="Font">',
+          '<option value="sf">SF Mono</option>',
+          '<option value="jetbrains">JetBrains Mono</option>',
+          '<option value="menlo">Menlo</option>',
+          '<option value="fira">Fira Code</option>',
+        '</select>',
+        '<select id="editorFabSize" class="editor-fab-select" title="Font size" aria-label="Font size">',
+          '<option value="11">11</option><option value="12">12</option><option value="13">13</option>',
+          '<option value="14">14</option><option value="15">15</option><option value="16">16</option>',
+          '<option value="17">17</option><option value="18">18</option>',
+        '</select>',
       '</div>',
       '<button id="editorFabToggle" class="editor-fab-toggle" type="button" title="Save / options" aria-label="Save and options" aria-expanded="false">',
         '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
@@ -559,7 +570,9 @@ export function createEditor(root, options = {}) {
     const path = state.currentPath || '';
     const name = path ? String(path).split(/[\\/]/).filter(Boolean).pop() : 'file';
     const range = toLine > fromLine ? `${fromLine}-${toLine}` : `${fromLine}`;
-    return `${name}:${range}`;
+    const anchor = fromLine === toLine ? `L${fromLine}` : `L${fromLine}-L${toLine}`;
+    const href = path ? `${encodeURI(path)}#${anchor}` : `#${anchor}`;
+    return `[${name}:${range}](${href})`;
   };
   if (selActions) selActions.addEventListener('mousedown', (event) => event.preventDefault());
   if (selCopyBtn) selCopyBtn.addEventListener('click', (event) => {
@@ -805,6 +818,35 @@ export function createEditor(root, options = {}) {
   });
   document.addEventListener('click', (event) => {
     if (fab && !fab.contains(event.target)) setFabOpen(false);
+  });
+  // Font family + size options (same menu as word wrap), applied via CSS vars.
+  const FONT_STACKS = {
+    sf: '"SF Mono","SFMono-Regular",ui-monospace,Menlo,Monaco,monospace',
+    jetbrains: '"JetBrains Mono","SF Mono",ui-monospace,Menlo,monospace',
+    menlo: 'Menlo,Monaco,"SF Mono",ui-monospace,monospace',
+    fira: '"Fira Code","SF Mono",ui-monospace,Menlo,monospace',
+  };
+  const fontSelect = host.querySelector('#editorFabFont');
+  const sizeSelect = host.querySelector('#editorFabSize');
+  const applyFont = (family, size) => {
+    if (family && FONT_STACKS[family]) host.style.setProperty('--editor-font', FONT_STACKS[family]);
+    if (size) host.style.setProperty('--editor-font-size', `${size}px`);
+    window.requestAnimationFrame(() => { try { view.requestMeasure(); } catch (e) {} });
+  };
+  let savedFont = 'sf';
+  let savedSize = '13';
+  try { savedFont = localStorage.getItem('flooty.editor.font') || 'sf'; } catch (e) {}
+  try { savedSize = localStorage.getItem('flooty.editor.fontSize') || '13'; } catch (e) {}
+  if (fontSelect) fontSelect.value = FONT_STACKS[savedFont] ? savedFont : 'sf';
+  if (sizeSelect) sizeSelect.value = [...sizeSelect.options].some(o => o.value === savedSize) ? savedSize : '13';
+  applyFont(fontSelect ? fontSelect.value : 'sf', sizeSelect ? sizeSelect.value : '13');
+  if (fontSelect) fontSelect.addEventListener('change', () => {
+    applyFont(fontSelect.value, null);
+    try { localStorage.setItem('flooty.editor.font', fontSelect.value); } catch (e) {}
+  });
+  if (sizeSelect) sizeSelect.addEventListener('change', () => {
+    applyFont(null, sizeSelect.value);
+    try { localStorage.setItem('flooty.editor.fontSize', sizeSelect.value); } catch (e) {}
   });
   const saveAsButton = host.querySelector('#editorSaveAs');
   if (saveAsButton) saveAsButton.addEventListener('click', doSaveAs);
