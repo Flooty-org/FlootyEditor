@@ -95,7 +95,8 @@
 .flooty-editor .cm-gutters,
 .flooty-editor .cm-scroller,
 .flooty-editor .cm-content { background: transparent !important; }
-.flooty-editor .cm-gutters { border-right: 1px solid rgba(255, 255, 255, 0.045); }
+.flooty-editor .cm-gutters { border-right: 1px solid rgba(255, 255, 255, 0.045); padding-right: 0; }
+.flooty-editor .cm-lineNumbers .cm-gutterElement { padding-left: 6px; padding-right: 5px; min-width: 0; }
 .flooty-editor .cm-editor .cm-scroller { overflow: auto; }
 .flooty-editor .cm-editor .cm-content { min-height: 100%; }
 .flooty-editor .editor-status { grid-column: 2; grid-row: 3; display: none; align-items: center; height: 28px; padding: 0 14px; overflow: hidden; color: rgba(219, 230, 247, 0.42); background: rgba(15, 15, 22, 0.72); border-top: 1px solid rgba(255,255,255,0.055); font: 10px var(--mono, ui-monospace, monospace); white-space: nowrap; text-overflow: ellipsis; }
@@ -306,15 +307,40 @@
   color: var(--ed-fg);
 }
 .flooty-editor .editor-toolbar {
-  background: #14151a;
-  backdrop-filter: none;
-  border-bottom-color: rgba(255, 255, 255, 0.075);
+  background: rgba(22, 28, 40, 0.58);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
 }
-.flooty-editor .editor-tree { background: #14151a; border-right-color: rgba(255, 255, 255, 0.065); }
+.flooty-editor .editor-tree {
+  background: rgba(22, 28, 40, 0.58);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
+  border-right-color: rgba(255, 255, 255, 0.065);
+}
+.flooty-editor .tool-button,
+.flooty-editor .icon-button {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.035);
+  color: rgba(232, 232, 232, 0.72);
+}
+.flooty-editor .tool-button:hover,
+.flooty-editor .icon-button:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.flooty-editor .tool-button.primary {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.flooty-editor .tool-button.primary:hover { background: rgba(255, 255, 255, 0.16); }
+.flooty-editor .wrap-toggle.is-on {
+  color: var(--ed-accent);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.14);
+}
 .flooty-editor .editor-tree-header { color: rgba(232, 232, 232, 0.52); }
 .flooty-editor .editor-tree-root { color: rgba(232, 232, 232, 0.68); }
 .flooty-editor .editor-file { color: rgba(232, 232, 232, 0.74); }
-.flooty-editor .editor-file.selected { color: #cfe6ff; }
+.flooty-editor .editor-file.selected { color: #fff; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.12); }
 .flooty-editor .editor-file-path { color: rgba(232, 232, 232, 0.50); }
 .flooty-editor .editor-status { color: rgba(232, 232, 232, 0.52); background: rgba(16, 17, 22, 0.90); }
 .flooty-editor .cm-gutters { color: rgba(230, 230, 230, 0.42); }
@@ -330,9 +356,9 @@
   100% { background: transparent; }
 }
 .flooty-editor #editorDiffToggle.diff-on {
-  color: #8ab4f8;
-  background: rgba(138, 180, 248, 0.12);
-  border-color: rgba(138, 180, 248, 0.24);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 /* Comments conversation rail: code stays visible on the left. */
@@ -494,15 +520,17 @@
 .flooty-editor .editor-inline-comment {
   position: absolute;
   z-index: 61;
-  min-width: 320px;
-  max-width: calc(100% - 60px);
-  border-left: 3px solid rgba(121, 184, 255, 0.85);
-  border-radius: 0 8px 8px 0;
+  min-width: 0;
+  max-width: none;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0;
   background: rgba(22, 28, 40, 0.58);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
   backdrop-filter: blur(20px) saturate(140%);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
-  padding: 6px 8px;
+  box-shadow: none;
+  padding: 8px 12px;
 }
 .flooty-editor .editor-inline-comment[hidden] { display: none; }
 .flooty-editor .editor-inline-comment-head {
@@ -516,16 +544,18 @@
 }
 .flooty-editor .editor-inline-input {
   width: 100%;
-  min-height: 46px;
+  min-height: 42px;
   resize: vertical;
-  padding: 6px 8px;
+  padding: 2px 0;
   color: #f8f8f2;
-  background: rgba(40, 42, 54, 0.92);
-  border: 1px solid rgba(121, 184, 255, 0.28);
-  border-radius: 6px;
-  font: 11px/1.45 var(--mono, ui-monospace, monospace);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  font: 12px/1.5 var(--mono, ui-monospace, monospace);
 }
-.flooty-editor .editor-inline-actions { display: flex; justify-content: flex-end; margin-top: 5px; }
+.flooty-editor .editor-inline-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
 
 .flooty-editor .editor-comments-item.is-user {
   border-left: 2px solid rgba(121, 184, 255, 0.7);
@@ -552,6 +582,63 @@
   border-radius: 2px;
   background: rgba(255, 216, 77, 0.10);
   cursor: pointer;
+}
+@property --agent-progress {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 360deg;
+}
+.flooty-editor .editor-agent-edit {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+}
+.flooty-editor .editor-agent-edit-highlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  border-left: 3px solid rgba(16, 185, 129, 0.85);
+  border-radius: 2px;
+  background: rgba(16, 185, 129, 0.20);
+  cursor: pointer;
+}
+.flooty-editor .editor-agent-edit-controls {
+  position: absolute;
+  top: -11px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+}
+.flooty-editor .editor-agent-edit-controls button,
+.flooty-editor .editor-agent-edit-timer {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  padding: 0;
+  font: 12px/20px var(--mono, ui-monospace, monospace);
+  text-align: center;
+  cursor: pointer;
+}
+.flooty-editor .editor-agent-edit-controls button {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(22, 28, 40, 0.72);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+}
+.flooty-editor .editor-agent-edit-accept { color: #34d399; }
+.flooty-editor .editor-agent-edit-reject { color: #fca5a5; }
+.flooty-editor .editor-agent-edit-comment { color: rgba(232, 232, 232, 0.78); }
+.flooty-editor .editor-agent-edit-controls button:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.flooty-editor .editor-agent-edit-timer {
+  background: conic-gradient(#34d399 var(--agent-progress), rgba(255, 255, 255, 0.12) 0);
+  animation: agentCountdown 30s linear forwards;
+  cursor: default;
+}
+@keyframes agentCountdown {
+  from { --agent-progress: 360deg; }
+  to { --agent-progress: 0deg; }
 }
 .flooty-editor .editor-comment-thread {
   position: absolute;
@@ -675,7 +762,42 @@
   border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
 .flooty-editor .editor-comment-thread-item:first-of-type { border-top: 0; }
-.flooty-editor .editor-comment-thread-item.is-agent .editor-comment-thread-meta { color: rgba(255, 121, 198, 0.9); }
+.flooty-editor .editor-comment-thread-item.is-agent {
+  border-left: 2px solid rgba(52, 211, 153, 0.65);
+  background: rgba(52, 211, 153, 0.10);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border-radius: 2px;
+  padding: 5px 6px;
+  margin: 2px 0;
+}
+.flooty-editor .editor-comment-thread-item.is-agent.is-agent-clickable { cursor: pointer; }
+.flooty-editor .editor-comment-thread-item.is-agent .editor-comment-thread-meta { color: rgba(52, 211, 153, 0.9); }
+.flooty-editor .editor-comment-thread-actions {
+  display: none;
+  gap: 4px;
+  margin-top: 5px;
+}
+.flooty-editor .editor-comment-thread-item.is-actions-open .editor-comment-thread-actions { display: flex; }
+.flooty-editor .editor-comment-thread-actions button {
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(232, 232, 232, 0.72);
+  font: 9px var(--mono, ui-monospace, monospace);
+  cursor: pointer;
+}
+.flooty-editor .editor-comment-thread-actions .editor-comment-thread-accept { color: #34d399; border-color: rgba(52, 211, 153, 0.24); }
+.flooty-editor .editor-comment-thread-actions .editor-comment-thread-reject { color: #fca5a5; border-color: rgba(248, 113, 113, 0.24); }
+.flooty-editor .editor-comment-thread-actions button:hover { background: rgba(255, 255, 255, 0.10); color: #fff; }
+.flooty-editor .wrap-toggle {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.035);
+  color: rgba(232, 232, 232, 0.72);
+}
+.flooty-editor .wrap-toggle:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .flooty-editor .editor-comment-thread-item.is-resolved { opacity: 0.55; }
 .flooty-editor .editor-comment-thread-meta {
   color: rgba(232, 232, 232, 0.52);
@@ -715,6 +837,11 @@
   background: rgba(255, 216, 77, 0.10) !important;
   box-shadow: inset 3px 0 0 rgba(255, 216, 77, 0.72);
 }
+.flooty-editor .cm-line.cm-agent-text {
+  background: rgba(52, 211, 153, 0.12) !important;
+  box-shadow: inset 3px 0 0 rgba(52, 211, 153, 0.72);
+  cursor: pointer;
+}
 .flooty-editor .cm-line.cm-comment-gap {
   padding-bottom: var(--comment-gap, 0px) !important;
 }
@@ -753,3 +880,71 @@
 .flooty-editor .tok-meta,
 .flooty-editor .tok-annotation { color: #f8f8f2 !important; }
 .flooty-editor .tok-invalid { color: #ff5555 !important; }
+
+/* ---- open-file tabs ---------------------------------------------------- */
+.flooty-editor .editor-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.flooty-editor .editor-tabs::-webkit-scrollbar { display: none; }
+.flooty-editor .editor-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 200px;
+  height: 28px;
+  padding: 0 4px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: rgba(230, 236, 250, 0.72);
+  background: transparent;
+  font-size: 11px;
+  cursor: pointer;
+  user-select: none;
+}
+.flooty-editor .editor-tab:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+.flooty-editor .editor-tab.active {
+  color: #fff;
+  background: rgba(121, 184, 255, 0.16);
+  border-color: rgba(121, 184, 255, 0.34);
+}
+.flooty-editor .editor-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flooty-editor .editor-tab-close {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.6;
+}
+.flooty-editor .editor-tab-close:hover { opacity: 1; background: rgba(255, 255, 255, 0.14); }
+
+/* ---- readability: clearer code + highlight colors ---------------------- */
+.flooty-editor .cm-editor { color: #eef2fb !important; }
+.flooty-editor .cm-content { caret-color: #7dd3fc; }
+.flooty-editor .cm-lineNumbers .cm-gutterElement { color: rgba(219, 230, 247, 0.5) !important; }
+.flooty-editor .cm-activeLine { background: rgba(255, 255, 255, 0.05) !important; }
+.flooty-editor .cm-activeLineGutter { background: rgba(255, 255, 255, 0.05) !important; color: rgba(255, 255, 255, 0.8) !important; }
+.flooty-editor .cm-selectionBackground,
+.flooty-editor .cm-content ::selection { background: rgba(96, 165, 250, 0.38) !important; }
+.flooty-editor .cm-selectionMatch { background: rgba(96, 165, 250, 0.22) !important; }
+.flooty-editor .cm-searchMatch { background: rgba(250, 204, 21, 0.36) !important; outline: 1px solid rgba(250, 204, 21, 0.55); }
+.flooty-editor .cm-searchMatch.cm-searchMatch-selected { background: rgba(250, 204, 21, 0.62) !important; }
+.flooty-editor .cm-matchingBracket { background: rgba(96, 165, 250, 0.30) !important; outline: 1px solid rgba(147, 197, 253, 0.7); }
+.flooty-editor .cm-nonmatchingBracket { color: #ff8a8a !important; }
+.flooty-editor .tok-comment,
+.flooty-editor .tok-lineComment,
+.flooty-editor .tok-blockComment { color: #8b93c9 !important; }

@@ -39,7 +39,7 @@ export function createEditor(root, options = {}) {
       '<button id="editorSave" class="tool-button primary" title="Save" aria-label="Save">Save</button>',
       '<button id="editorSaveAs" class="tool-button" title="Save as…" aria-label="Save as">Save as…</button>',
       '<button id="editorExport" class="tool-button" title="Export PDF" aria-label="Export PDF">Export</button>',
-      '<div id="editorHeading" class="editor-heading"><div id="editorFileName" class="editor-file-name">Untitled.typ</div><div id="editorFilePath" class="editor-file-path">No file</div></div>',
+      '<div id="editorTabs" class="editor-tabs" role="tablist" aria-label="Open files"></div>',
       '<div id="editorDirty" class="editor-dirty" title="Unsaved changes">●</div>',
     '</div>',
     '<aside id="editorTree" class="editor-tree" aria-label="Project files">',
@@ -79,6 +79,7 @@ export function createEditor(root, options = {}) {
   const mount = host.querySelector('#editorMount');
   const fileNameEl = host.querySelector('#editorFileName');
   const filePathEl = host.querySelector('#editorFilePath');
+  const tabsEl = host.querySelector('#editorTabs');
   const dirtyEl = host.querySelector('#editorDirty');
   const statusEl = host.querySelector('#editorStatus');
   const treeEl = host.querySelector('#editorTree');
@@ -119,6 +120,7 @@ export function createEditor(root, options = {}) {
     statusEl.textContent = String(text || '');
   };
   const updateHeading = (path = state.currentPath) => {
+    if (!fileNameEl || !filePathEl) return;
     if (path) {
       const parts = String(path).split(/[\\/]/).filter(Boolean);
       fileNameEl.textContent = parts[parts.length - 1] || 'Untitled.typ';
@@ -131,6 +133,57 @@ export function createEditor(root, options = {}) {
   const selectTreeItem = (path) => {
     listEl.querySelectorAll('.editor-file').forEach(item => item.classList.toggle('selected', item.dataset.path === path));
   };
+  // ---- open-file tabs -------------------------------------------------------
+  let openTabs = [];
+  const tabName = (path) => {
+    const parts = String(path || '').split(/[\\/]/).filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : String(path || '');
+  };
+  const ensureTab = (path) => {
+    const p = String(path || '');
+    if (!p) return;
+    if (!openTabs.some(t => t.path === p)) openTabs.push({ path: p, name: tabName(p) });
+  };
+  const openPath = (path) => {
+    const p = String(path || '');
+    if (!p) return;
+    callJulia('flootyEditorEvent', JSON.stringify({ kind: 'open', session, path: p }))
+      .catch(error => setStatus(String(error && error.message || error), 'error'));
+  };
+  const closeTab = (path) => {
+    const p = String(path || '');
+    const wasActive = state.currentPath === p;
+    openTabs = openTabs.filter(t => t.path !== p);
+    if (wasActive) {
+      const next = openTabs[openTabs.length - 1];
+      if (next) { openPath(next.path); return; }
+    }
+    renderTabs();
+  };
+  function renderTabs() {
+    if (!tabsEl) return;
+    tabsEl.replaceChildren();
+    for (const tab of openTabs) {
+      const el = document.createElement('div');
+      el.className = 'editor-tab' + (tab.path === state.currentPath ? ' active' : '');
+      el.dataset.path = tab.path;
+      el.title = tab.path;
+      el.setAttribute('role', 'tab');
+      const name = document.createElement('span');
+      name.className = 'editor-tab-name';
+      name.textContent = tab.name;
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'editor-tab-close';
+      close.textContent = '×';
+      close.title = 'Close file';
+      close.addEventListener('click', (event) => { event.stopPropagation(); closeTab(tab.path); });
+      el.addEventListener('click', () => { if (tab.path !== state.currentPath) openPath(tab.path); });
+      el.append(name, close);
+      tabsEl.appendChild(el);
+    }
+  }
+  renderTabs();
   const sendChange = debounce((content) => {
     if (state.applyingExternalChange) return;
     callJulia('flootyEditorEvent', JSON.stringify({ kind: 'change', session, path: state.currentPath, content }))
@@ -477,6 +530,8 @@ export function createEditor(root, options = {}) {
     if (projectRoot) state.projectRoot = String(projectRoot);
     state.currentPath = path ? String(path) : null;
     state.currentName = state.currentPath ? state.currentPath.split(/[\\/]/).filter(Boolean).pop() : null;
+    ensureTab(state.currentPath);
+    renderTabs();
     updateHeading(state.currentPath);
     updateDirty(!saved);
     selectTreeItem(state.currentPath);
@@ -660,8 +715,7 @@ export function createEditor(root, options = {}) {
       return;
     }
     selectTreeItem(button.dataset.path);
-    callJulia('flootyEditorEvent', JSON.stringify({ kind: 'open', session, path: button.dataset.path }))
-      .catch(error => setStatus(String(error && error.message || error), 'error'));
+    openPath(button.dataset.path);
   });
   const api = {
     session,
