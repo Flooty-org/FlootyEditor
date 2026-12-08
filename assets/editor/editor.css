@@ -1296,3 +1296,16 @@
   font-weight: 600;
   letter-spacing: 0.01em;
 }
+
+/* FAB expands UP only — keep the icon's width (vertical capsule) */
+.flooty-editor .editor-fab { box-sizing: border-box; width: 38px; padding: 2px; gap: 2px; }
+.flooty-editor .editor-fab.fab-open {
+  width: 38px;
+  padding: 2px;
+  gap: 4px;
+  max-height: 460px;
+  border-radius: 999px;
+}
+.flooty-editor .editor-fab .editor-fab-toggle { width: 30px; height: 30px; }
+.flooty-editor .editor-fab .editor-fab-action { width: 100%; height: 28px; border-radius: 8px; }
+.flooty-editor .editor-fab .editor-fab-glyph { font-size: 12px; }
