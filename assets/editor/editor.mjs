@@ -184,6 +184,15 @@ export function createEditor(root, options = {}) {
       const next = openTabs[openTabs.length - 1];
       if (next) { switchTab(next.path); return; }
     }
+    if (!openTabs.length) {
+      // Closing the last tab must not leave the file open: clear the buffer and
+      // reset the session's active path/content.
+      currentPath = null;
+      setDocument({ path: null, content: '', saved: true, refreshList: false });
+      callJulia('flootyEditorEvent', JSON.stringify({ kind: 'select', session, path: '', content: '' }))
+        .catch(() => {});
+      return;
+    }
     renderTabs();
   };
   function renderTabs() {
