@@ -36,10 +36,20 @@ export function createEditor(root, options = {}) {
       '<div id="editorFileList" class="editor-file-list" role="tree" aria-label="Files"></div>',
     '</aside>',
     '<div id="editorHost" class="editor-host"><div id="editorMount" class="editor-mount"></div></div>',
-    '<button id="editorSaveFloat" class="editor-save-float" type="button" title="Save (⌘S)" aria-label="Save">',
-      '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><rect x="8" y="13" width="8" height="7" rx="1"/></svg>',
-      '<span class="editor-save-float-dot" aria-hidden="true"></span>',
-    '</button>',
+    '<div id="editorFab" class="editor-fab">',
+      '<div id="editorFabMenu" class="editor-fab-menu">',
+        '<button id="editorFabSave" class="editor-fab-action" type="button" title="Save (⌘S)" aria-label="Save">',
+          '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><rect x="8" y="13" width="8" height="7" rx="1"/></svg>',
+        '</button>',
+        '<button id="editorFabWrap" class="editor-fab-action" type="button" title="Toggle word wrap" aria-label="Toggle word wrap" aria-pressed="false">',
+          '<svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11"/><path d="M2.5 8h8.5a2 2 0 1 1 0 4H8"/><path d="M9.6 10.4 8 12l1.6 1.6"/><path d="M2.5 12h3"/></svg>',
+        '</button>',
+      '</div>',
+      '<button id="editorFabToggle" class="editor-fab-toggle" type="button" title="Save / options" aria-label="Save and options" aria-expanded="false">',
+        '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
+        '<span class="editor-fab-dot" aria-hidden="true"></span>',
+      '</button>',
+    '</div>',
     '<button id="editorCommentBubble" class="editor-comment-bubble" type="button" title="Comment on this line" aria-label="Comment on this line" hidden>+</button>',
     '<div id="editorStatus" class="editor-status" role="status">Ready</div>'
   ].join('');
@@ -667,8 +677,47 @@ export function createEditor(root, options = {}) {
     view.focus();
     applyLineHighlights();
   });
-  const saveFloat = host.querySelector('#editorSaveFloat');
-  if (saveFloat) saveFloat.addEventListener('click', doSave);
+  // Floating action button: small up-arrow that expands into a rounded pill
+  // with Save + Word wrap.
+  const fab = host.querySelector('#editorFab');
+  const fabToggle = host.querySelector('#editorFabToggle');
+  const fabSave = host.querySelector('#editorFabSave');
+  const fabWrap = host.querySelector('#editorFabWrap');
+  const setFabOpen = (open) => {
+    if (!fab || !fabToggle) return;
+    fab.classList.toggle('fab-open', !!open);
+    fabToggle.setAttribute('aria-expanded', String(!!open));
+  };
+  const syncFabWrap = () => {
+    if (!fabWrap) return;
+    fabWrap.classList.toggle('is-on', wordWrap);
+    fabWrap.setAttribute('aria-pressed', String(wordWrap));
+  };
+  syncFabWrap();
+  if (fabToggle) fabToggle.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setFabOpen(!(fab && fab.classList.contains('fab-open')));
+  });
+  if (fabSave) fabSave.addEventListener('click', (event) => { event.stopPropagation(); doSave(); setFabOpen(false); });
+  if (fabWrap) fabWrap.addEventListener('click', (event) => {
+    event.stopPropagation();
+    wordWrap = !wordWrap;
+    const scrollTop = view.scrollDOM.scrollTop;
+    view.setState(EditorState.create({
+      doc: view.state.doc,
+      selection: view.state.selection,
+      extensions: extensionsFor(currentPath)
+    }));
+    view.scrollDOM.scrollTop = scrollTop;
+    syncWrapToggle();
+    syncFabWrap();
+    try { localStorage.setItem('flooty.editor.wrap', String(wordWrap)); } catch (e) {}
+    view.focus();
+    applyLineHighlights();
+  });
+  document.addEventListener('click', (event) => {
+    if (fab && !fab.contains(event.target)) setFabOpen(false);
+  });
   const saveAsButton = host.querySelector('#editorSaveAs');
   if (saveAsButton) saveAsButton.addEventListener('click', doSaveAs);
   host.addEventListener('keydown', event => {
