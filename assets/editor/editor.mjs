@@ -1,6 +1,4 @@
-import { EditorState } from './codemirror-editor.mjs';
-import { editorExtensions } from './codemirror-editor.mjs';
-import { EditorView } from './codemirror-editor.mjs';
+import { EditorState, EditorView, baseExtensions, languageExtensionFor } from './codemirror-editor.mjs';
 import { createCommentComposer } from './review.js';
 
 const debounce = (fn, delay = 150) => {
@@ -29,16 +27,6 @@ export function createEditor(root, options = {}) {
   host.dataset.session = session;
   host.innerHTML = [
     '<div id="editorToolbar" class="editor-toolbar">',
-      '<button id="editorToggleTree" class="tool-button" title="Toggle file explorer" aria-label="Toggle file explorer">▣</button>',
-      '<button id="editorDiffToggle" class="tool-button" title="Toggle git diff highlights" aria-label="Toggle git diff highlights" aria-pressed="false">',
-      '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4" cy="4" r="2.1"/><circle cx="4" cy="12" r="2.1"/><circle cx="12" cy="8" r="2.1"/><path d="M4 6.1v3.8M6.1 4h2M6.1 12h2"/></svg>',
-      '</button>',
-      '<button id="editorWrapToggle" class="tool-button wrap-toggle" title="Disable word wrap" aria-label="Toggle word wrap" aria-pressed="true">',
-      '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h11"/><path d="M2.5 8h8.5a2 2 0 1 1 0 4H8"/><path d="M9.6 10.4 8 12l1.6 1.6"/><path d="M2.5 12h3"/></svg>',
-      '</button>',
-      '<button id="editorSave" class="tool-button primary" title="Save" aria-label="Save">Save</button>',
-      '<button id="editorSaveAs" class="tool-button" title="Save as…" aria-label="Save as">Save as…</button>',
-      '<button id="editorExport" class="tool-button" title="Export PDF" aria-label="Export PDF">Export</button>',
       '<div id="editorTabs" class="editor-tabs" role="tablist" aria-label="Open files"></div>',
       '<div id="editorDirty" class="editor-dirty" title="Unsaved changes">●</div>',
     '</div>',
@@ -48,6 +36,10 @@ export function createEditor(root, options = {}) {
       '<div id="editorFileList" class="editor-file-list" role="tree" aria-label="Files"></div>',
     '</aside>',
     '<div id="editorHost" class="editor-host"><div id="editorMount" class="editor-mount"></div></div>',
+    '<button id="editorSaveFloat" class="editor-save-float" type="button" title="Save (⌘S)" aria-label="Save">',
+      '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><rect x="8" y="13" width="8" height="7" rx="1"/></svg>',
+      '<span class="editor-save-float-dot" aria-hidden="true"></span>',
+    '</button>',
     '<button id="editorCommentBubble" class="editor-comment-bubble" type="button" title="Comment on this line" aria-label="Comment on this line" hidden>+</button>',
     '<div id="editorStatus" class="editor-status" role="status">Ready</div>'
   ].join('');
@@ -72,9 +64,16 @@ export function createEditor(root, options = {}) {
 
   let wordWrap = true;
   try { wordWrap = localStorage.getItem('flooty.editor.wrap') !== 'false'; } catch (e) {}
-  const wrapExtensions = () => wordWrap
-    ? [...editorExtensions, pasteHandler, EditorView.lineWrapping]
-    : [...editorExtensions, pasteHandler];
+  let currentPath = null;
+  // Syntax grammar chosen by file extension (Julia, Typst, TOML, JS/TS, JSON,
+  // Python, Markdown, HTML/CSS, SQL, Rust, C/C++, Java, shell, YAML, …).
+  const extensionsFor = (path) => {
+    const lang = languageExtensionFor(path);
+    const langArr = Array.isArray(lang) ? lang : [lang];
+    const ext = [...baseExtensions, ...langArr.filter(Boolean), pasteHandler];
+    if (wordWrap) ext.push(EditorView.lineWrapping);
+    return ext;
+  };
 
   const mount = host.querySelector('#editorMount');
   const fileNameEl = host.querySelector('#editorFileName');
@@ -352,7 +351,7 @@ export function createEditor(root, options = {}) {
 
   view = new EditorView({
     parent: mount,
-    state: EditorState.create({ doc: initialDoc, extensions: wrapExtensions() }),
+    state: EditorState.create({ doc: initialDoc, extensions: extensionsFor(null) }),
     dispatch(transaction) {
       if (!view) return;
       const previous = view.state.doc.toString();
@@ -540,9 +539,14 @@ export function createEditor(root, options = {}) {
 
   const setDocument = ({ path = null, content = '', language = 'typst', saved = true, projectRoot = null, source = 'viewer', refreshList = true } = {}) => {
     const before = view.state.doc.toString();
+    const scrollTop = view.scrollDOM ? view.scrollDOM.scrollTop : 0;
+    // Rebuild state with the grammar for this file's extension (keeps the
+    // document + extensions consistent; a plain dispatch cannot change language).
     state.applyingExternalChange = true;
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: String(content || '') }, selection: { anchor: 0 } });
+    view.setState(EditorState.create({ doc: String(content || ''), extensions: extensionsFor(path) }));
     state.applyingExternalChange = false;
+    currentPath = path ? String(path) : null;
+    if (view.scrollDOM) view.scrollDOM.scrollTop = scrollTop;
     if (projectRoot) state.projectRoot = String(projectRoot);
     state.currentPath = path ? String(path) : null;
     state.currentName = state.currentPath ? state.currentPath.split(/[\\/]/).filter(Boolean).pop() : null;
@@ -640,6 +644,7 @@ export function createEditor(root, options = {}) {
   if (diffOn) refreshDiff();
   const wrapToggle = host.querySelector('#editorWrapToggle');
   const syncWrapToggle = () => {
+    if (!wrapToggle) return;
     wrapToggle.classList.toggle('is-on', wordWrap);
     wrapToggle.setAttribute('aria-pressed', String(wordWrap));
     const label = wordWrap ? 'Disable word wrap' : 'Enable word wrap';
@@ -647,13 +652,13 @@ export function createEditor(root, options = {}) {
     wrapToggle.setAttribute('aria-label', label);
   };
   syncWrapToggle();
-  wrapToggle.addEventListener('click', () => {
+  if (wrapToggle) wrapToggle.addEventListener('click', () => {
     wordWrap = !wordWrap;
     const scrollTop = view.scrollDOM.scrollTop;
     view.setState(EditorState.create({
       doc: view.state.doc,
       selection: view.state.selection,
-      extensions: wrapExtensions()
+      extensions: extensionsFor(currentPath)
     }));
     view.scrollDOM.scrollTop = scrollTop;
     syncWrapToggle();
@@ -661,7 +666,8 @@ export function createEditor(root, options = {}) {
     view.focus();
     applyLineHighlights();
   });
-  host.querySelector('#editorSave').addEventListener('click', doSave);
+  const saveFloat = host.querySelector('#editorSaveFloat');
+  if (saveFloat) saveFloat.addEventListener('click', doSave);
   const saveAsButton = host.querySelector('#editorSaveAs');
   if (saveAsButton) saveAsButton.addEventListener('click', doSaveAs);
   host.addEventListener('keydown', event => {
@@ -671,12 +677,6 @@ export function createEditor(root, options = {}) {
       doSave();
     }
   }, true);
-  host.querySelector('#editorExport').addEventListener('click', () => {
-    setStatus('Exporting PDF…');
-    callJulia('flootyTypstExport', JSON.stringify({ session, path: state.currentPath }))
-      .then(result => { if (result && result.ok === false) throw new Error(result.error || 'export failed'); setStatus('Exported PDF'); })
-      .catch(error => setStatus(String(error && error.message || error), 'error'));
-  });
   host.querySelector('#editorRefreshFiles').addEventListener('click', () => refreshFiles());
   function fileRoot(path) {
     const raw = String(path || '');
