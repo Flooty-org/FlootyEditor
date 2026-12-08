@@ -1166,3 +1166,32 @@
   line-height: inherit;
 }
 .flooty-editor .cm-selectionBackground { border-radius: 0 !important; }
+
+/* ---- selection actions: copy / copy-link ------------------------------- */
+.flooty-editor .editor-sel-actions {
+  position: absolute;
+  z-index: 26;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(28, 32, 44, 0.72);
+  border: 1px solid rgba(160, 200, 255, 0.22);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+.flooty-editor .editor-sel-btn {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(236, 242, 255, 0.9);
+  cursor: pointer;
+}
+.flooty-editor .editor-sel-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }

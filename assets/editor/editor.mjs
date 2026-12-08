@@ -51,6 +51,14 @@ export function createEditor(root, options = {}) {
       '</button>',
     '</div>',
     '<button id="editorCommentBubble" class="editor-comment-bubble" type="button" title="Comment on this line" aria-label="Comment on this line" hidden>+</button>',
+    '<div id="editorSelActions" class="editor-sel-actions" hidden>',
+      '<button id="editorSelCopy" class="editor-sel-btn" type="button" title="Copy selection" aria-label="Copy selection">',
+        '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>',
+      '</button>',
+      '<button id="editorSelLink" class="editor-sel-btn" type="button" title="Copy link (file:lines)" aria-label="Copy link to selection">',
+        '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 9.5l3-3"/><path d="M7 5l1.2-1.2a2.3 2.3 0 0 1 3.3 3.3L10.3 8.3"/><path d="M9 11l-1.2 1.2a2.3 2.3 0 0 1-3.3-3.3L5.7 7.7"/></svg>',
+      '</button>',
+    '</div>',
     '<div id="editorStatus" class="editor-status" role="status">Ready</div>'
   ].join('');
   if (treeHidden) host.classList.add('tree-hidden');
@@ -96,6 +104,9 @@ export function createEditor(root, options = {}) {
   const treeRootEl = host.querySelector('#editorTreeRoot');
   const listEl = host.querySelector('#editorFileList');
   const bubble = host.querySelector('#editorCommentBubble');
+  const selActions = host.querySelector('#editorSelActions');
+  const selCopyBtn = host.querySelector('#editorSelCopy');
+  const selLinkBtn = host.querySelector('#editorSelLink');
   const state = {
     currentPath: null,
     currentName: null,
@@ -128,6 +139,34 @@ export function createEditor(root, options = {}) {
   const setStatus = (text, kind = 'info') => {
     statusEl.dataset.kind = kind;
     statusEl.textContent = String(text || '');
+  };
+  const copyText = async (text) => {
+    const value = String(text || '');
+    if (!value) return false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+        setStatus('Copied');
+        return true;
+      }
+    } catch (e) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      ta.style.top = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      setStatus(ok ? 'Copied' : 'Copy failed', ok ? 'info' : 'error');
+      return ok;
+    } catch (e) {
+      setStatus('Copy failed', 'error');
+      return false;
+    }
   };
   const updateHeading = (path = state.currentPath) => {
     if (!fileNameEl || !filePathEl) return;
@@ -389,6 +428,7 @@ export function createEditor(root, options = {}) {
         const startCol = beforeLine[beforeLine.length - 1].length;
         sendSelection({ from: selection.from, to: selection.to, line: startLine, column: startCol + 1 });
         updateCommentBubbleFromSelection();
+        positionSelActions();
       }
       applyLineHighlights();
     },
@@ -495,6 +535,43 @@ export function createEditor(root, options = {}) {
     showCommentBubble(view.state.doc.lineAt(selection.from).number);
   };
 
+  // Copy / Copy-link actions for the current selection.
+  const positionSelActions = () => {
+    if (!selActions || !view) return;
+    const sel = view.state.selection.main;
+    if (sel.empty) { selActions.hidden = true; return; }
+    let coords = null;
+    try { coords = view.coordsAtPos(sel.to); } catch (e) {}
+    if (!coords) { try { coords = view.coordsAtPos(sel.from); } catch (e) {} }
+    if (!coords) { selActions.hidden = true; return; }
+    const hostRect = host.getBoundingClientRect();
+    const top = coords.bottom - hostRect.top + 6;
+    let left = coords.right - hostRect.left + 6;
+    left = Math.min(left, hostRect.width - 72);
+    selActions.style.top = `${Math.max(4, top)}px`;
+    selActions.style.left = `${Math.max(4, left)}px`;
+    selActions.hidden = false;
+  };
+  const selectionReference = () => {
+    const sel = view.state.selection.main;
+    const fromLine = view.state.doc.lineAt(sel.from).number;
+    const toLine = view.state.doc.lineAt(sel.to).number;
+    const path = state.currentPath || '';
+    const name = path ? String(path).split(/[\\/]/).filter(Boolean).pop() : 'file';
+    const range = toLine > fromLine ? `${fromLine}-${toLine}` : `${fromLine}`;
+    return `${name}:${range}`;
+  };
+  if (selActions) selActions.addEventListener('mousedown', (event) => event.preventDefault());
+  if (selCopyBtn) selCopyBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const sel = view.state.selection.main;
+    copyText(view.state.sliceDoc(sel.from, sel.to));
+  });
+  if (selLinkBtn) selLinkBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    copyText(selectionReference());
+  });
+
   bubble.addEventListener('mouseleave', () => {
     if (view.state.selection.main.empty) hideCommentBubble();
   });
@@ -554,6 +631,7 @@ export function createEditor(root, options = {}) {
       commentComposer.reposition();
       if (!view.state.selection.main.empty) updateCommentBubbleFromSelection();
       else if (bubbleLine) showCommentBubble(bubbleLine);
+      positionSelActions();
     });
   }, { passive: true });
 
@@ -581,6 +659,7 @@ export function createEditor(root, options = {}) {
     view.focus();
     setStatus('Ready');
     updateCommentBubbleFromSelection();
+    positionSelActions();
     // Comments are per-file: reload (and drop stale highlights) when the
     // document changes, otherwise the prior file's comments linger.
     if (typeof commentComposer?.hide === 'function') commentComposer.hide();
