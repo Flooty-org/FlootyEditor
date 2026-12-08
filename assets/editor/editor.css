@@ -1148,3 +1148,21 @@
 .flooty-editor .editor-tab-close { opacity: 0.42; }
 .flooty-editor .editor-tab:hover .editor-tab-close,
 .flooty-editor .editor-tab.active .editor-tab-close { opacity: 0.8; }
+
+/* ---- professional code typography + gapless selection ------------------ */
+.flooty-editor .cm-scroller {
+  font-family: "SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, Menlo, Monaco, "Cascadia Code", monospace !important;
+  font-size: 13px !important;
+  line-height: 1.6 !important;
+  font-variant-ligatures: none;
+  -webkit-font-smoothing: antialiased;
+}
+.flooty-editor .cm-line { padding: 0 !important; }
+.flooty-editor .cm-line.cm-comment-gap { padding-bottom: 0 !important; }
+.flooty-editor .cm-content { padding: 8px 0 !important; }
+.flooty-editor .cm-lineNumbers .cm-gutterElement,
+.flooty-editor .cm-lineNumbers .cm-gutterElement span {
+  font-family: inherit;
+  line-height: inherit;
+}
+.flooty-editor .cm-selectionBackground { border-radius: 0 !important; }
