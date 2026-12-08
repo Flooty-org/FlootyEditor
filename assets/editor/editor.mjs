@@ -62,8 +62,9 @@ export function createEditor(root, options = {}) {
     }
   });
 
-  let wordWrap = true;
-  try { wordWrap = localStorage.getItem('flooty.editor.wrap') !== 'false'; } catch (e) {}
+  // Word wrap is OFF by default; opt in only if explicitly saved as "true".
+  let wordWrap = false;
+  try { if (localStorage.getItem('flooty.editor.wrap') === 'true') wordWrap = true; } catch (e) {}
   let currentPath = null;
   // Syntax grammar chosen by file extension (Julia, Typst, TOML, JS/TS, JSON,
   // Python, Markdown, HTML/CSS, SQL, Rust, C/C++, Java, shell, YAML, …).
