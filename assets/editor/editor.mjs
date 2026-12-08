@@ -584,6 +584,11 @@ export function createEditor(root, options = {}) {
     event.stopPropagation();
     copyText(selectionReference());
   });
+  // Keep the selection actions in sync with real (mouse/keyboard) selections,
+  // independent of the transaction-dispatch path.
+  document.addEventListener('selectionchange', () => {
+    window.requestAnimationFrame(() => { try { positionSelActions(); } catch (e) {} });
+  });
 
   bubble.addEventListener('mouseleave', () => {
     if (view.state.selection.main.empty) hideCommentBubble();
