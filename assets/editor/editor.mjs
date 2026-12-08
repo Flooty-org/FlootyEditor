@@ -101,6 +101,8 @@ export function createEditor(root, options = {}) {
   let diffAdded = new Set();
   let diffRemoved = new Set();
   let recentLines = new Set();
+  let agentLines = new Set();
+  const agentEdits = new Map();
   let recentTimer = 0;
   let bubbleLine = 0;
   let bubbleTop = 0;
@@ -153,12 +155,90 @@ export function createEditor(root, options = {}) {
       lineEl.classList.toggle('cm-diff-add', diffOn && diffAdded.has(lineNo));
       lineEl.classList.toggle('cm-diff-del', diffOn && diffRemoved.has(lineNo));
       lineEl.classList.toggle('cm-recent-change', recentLines.has(lineNo));
+      lineEl.classList.toggle('cm-agent-text', agentLines.has(lineNo));
     });
   };
 
-  const highlightChangedLines = (before, after) => {
+  const removeAgentEdit = (key) => {
+    const record = agentEdits.get(String(key));
+    if (!record) return;
+    window.clearTimeout(record.timer);
+    record.el.remove();
+    agentEdits.delete(String(key));
+    const [first, last] = String(key).split('-').map(Number);
+    for (let line = first; line <= last; line += 1) agentLines.delete(line);
+    applyLineHighlights();
+  };
+
+  const positionAgentEdit = (record, first, last) => {
+    if (!view) return;
+    const start = view.state.doc.line(Math.max(1, Number(first) || 1));
+    const stop = view.state.doc.line(Math.max(start.number, Number(last) || start.number));
+    let startCoords = null;
+    let stopCoords = null;
+    try { startCoords = view.coordsAtPos(start.from); } catch (e) {}
+    try { stopCoords = view.coordsAtPos(stop.to); } catch (e) {}
+    if (!startCoords || !stopCoords) return;
+    const hostRect = host.getBoundingClientRect();
+    const top = startCoords.top - hostRect.top;
+    const bottom = stopCoords.bottom - hostRect.top;
+    const left = startCoords.left - hostRect.left;
+    record.el.style.top = `${Math.max(0, Math.round(top))}px`;
+    record.el.style.left = `${Math.max(0, Math.round(left))}px`;
+    record.el.style.width = `${Math.max(24, Math.round(host.clientWidth - left - 12))}px`;
+    record.el.style.height = `${Math.max(18, Math.round(bottom - top))}px`;
+  };
+
+  const showAgentEdit = (first, last) => {
+    if (!view) return;
+    const start = Math.max(1, Number(first) || 1);
+    const stop = Math.max(start, Number(last) || start);
+    const key = `${start}-${stop}`;
+    if (agentEdits.has(key)) return;
+    const el = document.createElement('div');
+    el.className = 'editor-agent-edit';
+    const highlight = document.createElement('div');
+    highlight.className = 'editor-agent-edit-highlight';
+    const controls = document.createElement('div');
+    controls.className = 'editor-agent-edit-controls';
+    const timer = document.createElement('span');
+    timer.className = 'editor-agent-edit-timer';
+    const accept = document.createElement('button');
+    accept.type = 'button';
+    accept.className = 'editor-agent-edit-accept';
+    accept.textContent = '✓';
+    accept.title = 'Accept agent edit';
+    accept.onclick = (event) => { event.stopPropagation(); removeAgentEdit(key); };
+    const reject = document.createElement('button');
+    reject.type = 'button';
+    reject.className = 'editor-agent-edit-reject';
+    reject.textContent = '×';
+    reject.title = 'Reject agent edit';
+    reject.onclick = (event) => { event.stopPropagation(); removeAgentEdit(key); };
+    controls.append(timer, accept, reject);
+    el.append(highlight, controls);
+    host.appendChild(el);
+    const record = {
+      el,
+      timer: window.setTimeout(() => removeAgentEdit(key), 30000)
+    };
+    agentEdits.set(key, record);
+    positionAgentEdit(record, start, stop);
+    for (let line = start; line <= stop; line += 1) agentLines.add(line);
+    applyLineHighlights();
+  };
+
+  const positionAgentEdits = () => {
+    for (const [key, record] of agentEdits) {
+      const [first, last] = String(key).split('-').map(Number);
+      positionAgentEdit(record, first, last);
+    }
+  };
+
+  const highlightChangedLines = (before, after, source = 'agent') => {
     window.clearTimeout(recentTimer);
     recentLines.clear();
+    agentLines.clear();
     if (before === after) { applyLineHighlights(); return; }
     const a = String(before).split('\n');
     const b = String(after).split('\n');
@@ -169,10 +249,15 @@ export function createEditor(root, options = {}) {
            a[a.length - 1 - suffix] === b[b.length - 1 - suffix]) suffix += 1;
     const first = prefix + 1;
     const last = b.length - suffix;
-    for (let line = first; line <= last; line += 1) recentLines.add(line);
+    for (let line = first; line <= last; line += 1) {
+      recentLines.add(line);
+      if (String(source) === 'agent') agentLines.add(line);
+    }
     applyLineHighlights();
+    if (String(source) === 'agent' && first <= last) showAgentEdit(first, last);
     recentTimer = window.setTimeout(() => {
       recentLines.clear();
+      agentLines.clear();
       applyLineHighlights();
     }, 2200);
   };
@@ -218,6 +303,19 @@ export function createEditor(root, options = {}) {
         updateCommentBubbleFromSelection();
       }
       applyLineHighlights();
+    },
+    domEventHandlers: {
+      keydown(event, viewInstance) {
+        if (event.key !== 'Tab') return false;
+        event.preventDefault();
+        const selection = viewInstance.state.selection.main;
+        const insert = '  ';
+        viewInstance.dispatch({
+          changes: { from: selection.from, to: selection.to, insert },
+          selection: { anchor: selection.from + insert.length }
+        });
+        return true;
+      }
     }
   });
 
@@ -352,16 +450,26 @@ export function createEditor(root, options = {}) {
     if (view.state.selection.main.empty) hideCommentBubble();
   });
 
+  view.contentDOM.addEventListener('click', (event) => {
+    const lineEl = event.target.closest && event.target.closest('.cm-line.cm-agent-text');
+    if (!lineEl) return;
+    const first = view.state.doc.lineAt(view.viewport.from).number;
+    const lines = [...view.contentDOM.querySelectorAll('.cm-line')];
+    const line = first + lines.indexOf(lineEl);
+    if (line > 0) showAgentEdit(line, line);
+  });
+
   view.scrollDOM.addEventListener('scroll', () => {
     window.requestAnimationFrame(() => {
       applyLineHighlights();
+      positionAgentEdits();
       commentComposer.reposition();
       if (!view.state.selection.main.empty) updateCommentBubbleFromSelection();
       else if (bubbleLine) showCommentBubble(bubbleLine);
     });
   }, { passive: true });
 
-  const setDocument = ({ path = null, content = '', language = 'typst', saved = true, projectRoot = null } = {}) => {
+  const setDocument = ({ path = null, content = '', language = 'typst', saved = true, projectRoot = null, source = 'viewer' } = {}) => {
     const before = view.state.doc.toString();
     state.applyingExternalChange = true;
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: String(content || '') }, selection: { anchor: 0 } });
@@ -372,11 +480,16 @@ export function createEditor(root, options = {}) {
     updateHeading(state.currentPath);
     updateDirty(!saved);
     selectTreeItem(state.currentPath);
-    highlightChangedLines(before, String(content || ''));
+    highlightChangedLines(before, String(content || ''), String(source || 'viewer'));
     refreshFiles();
     refreshDiff();
     view.focus();
+    setStatus('Ready');
     updateCommentBubbleFromSelection();
+    // Comments are per-file: reload (and drop stale highlights) when the
+    // document changes, otherwise the prior file's comments linger.
+    if (typeof commentComposer?.hide === 'function') commentComposer.hide();
+    if (typeof commentComposer?.refresh === 'function') commentComposer.refresh();
   };
   const getDocument = () => ({ path: state.currentPath, content: view.state.doc.toString(), dirty: state.dirty });
   const revealFile = ({ path, kind, error = '' }) => {
@@ -584,6 +697,7 @@ export function createEditor(root, options = {}) {
     },
     setStatus,
     refreshReview: () => { refreshDiff(); commentComposer.refresh(); },
+    clearAgentText: (first, last) => removeAgentEdit(`${Math.max(1, Number(first) || 1)}-${Math.max(1, Number(last) || Number(first) || 1)}`),
     focus: () => view.focus(),
     destroy: () => { view.destroy(); host.remove(); }
   };
