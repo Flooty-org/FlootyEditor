@@ -162,7 +162,7 @@ export function createEditor(root, options = {}) {
     const content = String(tab.content || '');
     // Switch from the cached buffer: remote (SSH) files cannot be re-read on
     // this host, which is why clicking a tab previously appeared to do nothing.
-    setDocument({ path: p, content, saved: true });
+    setDocument({ path: p, content, saved: true, refreshList: false });
     callJulia('flootyEditorEvent', JSON.stringify({ kind: 'select', session, path: p, content }))
       .catch(() => {});
   };
@@ -538,7 +538,7 @@ export function createEditor(root, options = {}) {
     });
   }, { passive: true });
 
-  const setDocument = ({ path = null, content = '', language = 'typst', saved = true, projectRoot = null, source = 'viewer' } = {}) => {
+  const setDocument = ({ path = null, content = '', language = 'typst', saved = true, projectRoot = null, source = 'viewer', refreshList = true } = {}) => {
     const before = view.state.doc.toString();
     state.applyingExternalChange = true;
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: String(content || '') }, selection: { anchor: 0 } });
@@ -552,7 +552,7 @@ export function createEditor(root, options = {}) {
     updateDirty(!saved);
     selectTreeItem(state.currentPath);
     highlightChangedLines(before, String(content || ''), String(source || 'viewer'));
-    refreshFiles();
+    if (refreshList) refreshFiles();
     refreshDiff();
     view.focus();
     setStatus('Ready');
