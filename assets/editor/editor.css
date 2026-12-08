@@ -1106,3 +1106,45 @@
   transform: none;
   transition: opacity 150ms ease, transform 150ms ease;
 }
+
+/* ---- pretty tabs: rounded top; active blends into editor, inactive distinct */
+.flooty-editor .editor-toolbar {
+  align-items: flex-end;
+  padding: 8px 8px 0;
+  background: transparent;
+  border-bottom: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.flooty-editor .editor-tabs {
+  height: 100%;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.flooty-editor .editor-tab {
+  height: 30px;
+  max-width: 220px;
+  padding: 0 6px 0 12px;
+  margin-bottom: -1px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(206, 215, 236, 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.flooty-editor .editor-tab:hover { background: rgba(255, 255, 255, 0.08); color: #eaf0fb; }
+.flooty-editor .editor-tab.active {
+  color: #fff;
+  background: rgb(24, 25, 32);
+  border-color: rgba(255, 255, 255, 0.10);
+  border-bottom: 1px solid rgb(24, 25, 32);
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.flooty-editor .editor-tab.active .editor-tab-name { font-weight: 600; }
+.flooty-editor .editor-tab-close { opacity: 0.42; }
+.flooty-editor .editor-tab:hover .editor-tab-close,
+.flooty-editor .editor-tab.active .editor-tab-close { opacity: 0.8; }
