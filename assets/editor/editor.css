@@ -1286,3 +1286,13 @@
 }
 .flooty-editor .editor-fab-select:hover { background: rgba(255, 255, 255, 0.14); }
 .flooty-editor .editor-fab-select option { color: #1a1d24; }
+
+/* FAB font/size glyph controls */
+.flooty-editor .editor-fab-size-row { display: flex; gap: 6px; }
+.flooty-editor .editor-fab-size-row .editor-fab-action { flex: 1 1 0; width: auto; }
+.flooty-editor .editor-fab-glyph {
+  font-family: var(--mono, ui-monospace, "SF Mono", monospace);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
