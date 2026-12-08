@@ -139,10 +139,12 @@ export function createEditor(root, options = {}) {
     const parts = String(path || '').split(/[\\/]/).filter(Boolean);
     return parts.length ? parts[parts.length - 1] : String(path || '');
   };
-  const ensureTab = (path) => {
+  const ensureTab = (path, content) => {
     const p = String(path || '');
     if (!p) return;
-    if (!openTabs.some(t => t.path === p)) openTabs.push({ path: p, name: tabName(p) });
+    let tab = openTabs.find(t => t.path === p);
+    if (!tab) { tab = { path: p, name: tabName(p), content: '' }; openTabs.push(tab); }
+    if (typeof content === 'string') tab.content = content;
   };
   const openPath = (path) => {
     const p = String(path || '');
@@ -150,13 +152,27 @@ export function createEditor(root, options = {}) {
     callJulia('flootyEditorEvent', JSON.stringify({ kind: 'open', session, path: p }))
       .catch(error => setStatus(String(error && error.message || error), 'error'));
   };
+  const switchTab = (path) => {
+    const p = String(path || '');
+    const tab = openTabs.find(t => t.path === p);
+    if (!tab || p === state.currentPath) return;
+    // Preserve edits in the tab we are leaving.
+    const leaving = openTabs.find(t => t.path === state.currentPath);
+    if (leaving) leaving.content = view.state.doc.toString();
+    const content = String(tab.content || '');
+    // Switch from the cached buffer: remote (SSH) files cannot be re-read on
+    // this host, which is why clicking a tab previously appeared to do nothing.
+    setDocument({ path: p, content, saved: true });
+    callJulia('flootyEditorEvent', JSON.stringify({ kind: 'select', session, path: p, content }))
+      .catch(() => {});
+  };
   const closeTab = (path) => {
     const p = String(path || '');
     const wasActive = state.currentPath === p;
     openTabs = openTabs.filter(t => t.path !== p);
     if (wasActive) {
       const next = openTabs[openTabs.length - 1];
-      if (next) { openPath(next.path); return; }
+      if (next) { switchTab(next.path); return; }
     }
     renderTabs();
   };
@@ -178,7 +194,7 @@ export function createEditor(root, options = {}) {
       close.textContent = '×';
       close.title = 'Close file';
       close.addEventListener('click', (event) => { event.stopPropagation(); closeTab(tab.path); });
-      el.addEventListener('click', () => { if (tab.path !== state.currentPath) openPath(tab.path); });
+      el.addEventListener('click', () => { if (tab.path !== state.currentPath) switchTab(tab.path); });
       el.append(name, close);
       tabsEl.appendChild(el);
     }
@@ -530,7 +546,7 @@ export function createEditor(root, options = {}) {
     if (projectRoot) state.projectRoot = String(projectRoot);
     state.currentPath = path ? String(path) : null;
     state.currentName = state.currentPath ? state.currentPath.split(/[\\/]/).filter(Boolean).pop() : null;
-    ensureTab(state.currentPath);
+    ensureTab(state.currentPath, String(content || ''));
     renderTabs();
     updateHeading(state.currentPath);
     updateDirty(!saved);
