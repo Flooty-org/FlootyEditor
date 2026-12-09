@@ -53,6 +53,12 @@ export function createEditor(root, options = {}) {
         '<span class="editor-fab-dot" aria-hidden="true"></span>',
       '</button>',
     '</div>',
+    '<div id="editorPalette" class="editor-palette" hidden>',
+      '<div class="editor-palette-box">',
+        '<input id="editorPaletteInput" class="editor-palette-input" type="text" placeholder="Go to file, switch tab, grep…" spellcheck="false" aria-label="Command palette">',
+        '<div id="editorPaletteResults" class="editor-palette-results"></div>',
+      '</div>',
+    '</div>',
     '<button id="editorCommentBubble" class="editor-comment-bubble" type="button" title="Comment on this line" aria-label="Comment on this line" hidden>+</button>',
     '<div id="editorSelActions" class="editor-sel-actions" hidden>',
       '<button id="editorSelCopy" class="editor-sel-btn" type="button" title="Copy selection" aria-label="Copy selection">',
@@ -87,6 +93,7 @@ export function createEditor(root, options = {}) {
   let wordWrap = false;
   try { if (localStorage.getItem('flooty.editor.wrap') === 'true') wordWrap = true; } catch (e) {}
   let currentPath = null;
+  let fileEntries = [];
   // Syntax grammar chosen by file extension (Julia, Typst, TOML, JS/TS, JSON,
   // Python, Markdown, HTML/CSS, SQL, Rust, C/C++, Java, shell, YAML, …).
   const extensionsFor = (path) => {
@@ -259,6 +266,12 @@ export function createEditor(root, options = {}) {
       el.append(name, close);
       tabsEl.appendChild(el);
     }
+    // Keep the agent/backend aware of which files are open and which is active.
+    window.callJulia && callJulia('flootyEditorTabsChanged', JSON.stringify({
+      session,
+      tabs: openTabs.map(t => ({ path: t.path, name: t.name })),
+      active: state.currentPath || ''
+    })).catch(() => {});
   }
   renderTabs();
   const sendChange = debounce((content) => {
@@ -931,6 +944,7 @@ export function createEditor(root, options = {}) {
     refreshTree(files = []) {
       listEl.replaceChildren();
       const entries = Array.isArray(files) ? files : [];
+      fileEntries = entries.slice();
       if (entries.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'editor-tree-empty';
@@ -953,12 +967,111 @@ export function createEditor(root, options = {}) {
         listEl.appendChild(button);
       }
     },
+    getTabs: () => openTabs.map(t => ({ path: t.path, name: t.name, active: t.path === state.currentPath })),
+    switchTab,
+    openPath,
     setStatus,
     refreshReview: () => { refreshDiff(); commentComposer.refresh(); },
     clearAgentText: (first, last) => removeAgentEdit(`${Math.max(1, Number(first) || 1)}-${Math.max(1, Number(last) || Number(first) || 1)}`),
     focus: () => view.focus(),
     destroy: () => { view.destroy(); host.remove(); }
   };
+  // ---- command palette: tabs, files, grep ----------------------------------
+  const palette = host.querySelector('#editorPalette');
+  const paletteInput = host.querySelector('#editorPaletteInput');
+  const paletteResults = host.querySelector('#editorPaletteResults');
+  let paletteResultsList = [];
+  const paletteOpen = () => {
+    if (!palette) return;
+    palette.hidden = false;
+    if (paletteInput) { paletteInput.value = ''; paletteInput.focus(); }
+    renderPalette('');
+  };
+  const paletteClose = () => { if (palette) palette.hidden = true; };
+  const renderPalette = (query) => {
+    if (!paletteResults) return;
+    const q = String(query || '').toLowerCase();
+    const out = [];
+    for (const t of openTabs) {
+      if (!q || String(t.path).toLowerCase().includes(q))
+        out.push({ kind: 'tab', label: 'Tab: ' + t.name, detail: t.path, target: t.path });
+    }
+    for (const e of fileEntries) {
+      if (e.isDir) continue;
+      const p = String(e.path || '');
+      if (!q || p.toLowerCase().includes(q))
+        out.push({ kind: 'file', label: p.split(/[\\/]/).pop(), detail: p, target: p });
+    }
+    paletteResultsList = out;
+    paletteResults.replaceChildren();
+    if (!out.length) {
+      const empty = document.createElement('div');
+      empty.className = 'editor-palette-empty';
+      empty.textContent = q ? 'No matches — try grep: type a pattern' : 'Start typing…';
+      paletteResults.appendChild(empty);
+    }
+    out.slice(0, 30).forEach((item, i) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'editor-palette-row' + (i === 0 ? ' selected' : '');
+      row.innerHTML = '<span class="editor-palette-kind">' + item.kind + '</span>' +
+        '<span class="editor-palette-label">' + String(item.label).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])) + '</span>' +
+        '<span class="editor-palette-detail">' + String(item.detail).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])) + '</span>';
+      row.addEventListener('click', () => { paletteActivate(item); });
+      paletteResults.appendChild(row);
+    });
+    if (q.length >= 3) {
+      callJulia('flootyEditorGrep', JSON.stringify({ session, query: q }))
+        .then(res => {
+          if (paletteInput && String(paletteInput.value).toLowerCase() !== q) return;
+          const matches = (res && res.matches) || [];
+          for (const m of matches) {
+            const f = String(m.file || '');
+            const fid = String(m.folder_id || '');
+            out.push({ kind: 'grep', label: f.split(/[\\/]/).pop(), detail: f, target: f, folderId: fid });
+          }
+          paletteResultsList = out;
+          const more = document.createElement('div');
+          more.className = 'editor-palette-section';
+          more.textContent = 'grep matches: ' + matches.length;
+          paletteResults.appendChild(more);
+          for (const m of matches.slice(0, 15)) {
+            const f = String(m.file || '');
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'editor-palette-row';
+            row.innerHTML = '<span class="editor-palette-kind">grep</span>' +
+              '<span class="editor-palette-label">' + f.split(/[\\/]/).pop().replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])) + '</span>' +
+              '<span class="editor-palette-detail">' + f.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[c])) + '</span>';
+            row.addEventListener('click', () => paletteActivate({ kind: 'grep', target: f, folderId: String(m.folder_id || '') }));
+            paletteResults.appendChild(row);
+          }
+        })
+        .catch(() => {});
+    }
+  };
+  const paletteActivate = (item) => {
+    paletteClose();
+    if (!item) return;
+    if (item.kind === 'tab') switchTab(item.target);
+    else if (item.kind === 'file' || item.kind === 'grep') {
+      // Open through the editor: remote-safe via workspaceReadFile.
+      openPath(item.target);
+    }
+  };
+  if (paletteInput) paletteInput.addEventListener('input', () => renderPalette(paletteInput.value));
+  if (paletteInput) paletteInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); paletteClose(); }
+    else if (event.key === 'Enter') { event.preventDefault(); paletteActivate(paletteResultsList[0]); }
+  });
+  host.addEventListener('keydown', (event) => {
+    if ((event.metaKey || event.ctrlKey) && String(event.key).toLowerCase() === 'p') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (palette && !palette.hidden) paletteClose(); else paletteOpen();
+    }
+  }, true);
+
   state.ready = true;
   setStatus('Ready');
   applyLineHighlights();

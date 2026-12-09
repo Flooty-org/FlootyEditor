@@ -9,7 +9,7 @@ import FlootyAbstract: AbstractSessionLayer, SessionLayerDescriptor, register_se
 
 export EditorLayerError, EditorEvent, EditorSession, EditorChange, ReviewComment, EditorStateView
 export add_review_comment!, resolve_review_comment!, close_review_comment!, delete_review_comment!, review_comments, review_comments_for_paths, format_review_comments, recent_changes
-export editor_assets, editor_asset, editor_url, register_editor_layer!, register_ui_bindings!, add_editor_tab_ui!
+export editor_assets, editor_asset, editor_url, register_editor_layer!, register_ui_bindings!, add_editor_tab_ui!, editor_tabs_snapshot
 export open_editor, close_editor!, close_all_editors!, editor_session, editor_sessions, editor_state
 export set_file!, set_content!, get_content, update_content!, mark_saved!, mark_dirty!
 export set_selection!, set_cursor!, insert_text!, replace_range!, goto_line!

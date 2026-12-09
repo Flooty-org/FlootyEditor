@@ -19,6 +19,29 @@ end
 _editor_json_ok() = "{\"success\":true}"
 _editor_error_json(message) = JSON.json(Dict("success" => false, "error" => String(message)))
 
+const EDITOR_TABS = Dict{String,Any}()
+const EDITOR_TABS_LOCK = ReentrantLock()
+
+"Agent-facing view of open editor files across all editor sessions."
+function editor_tabs_snapshot()::String
+    lock(EDITOR_TABS_LOCK) do
+        isempty(EDITOR_TABS) && return ""
+        lines = String["EDITOR TABS (open files in the code editor):"]
+        for (sid, info) in EDITOR_TABS
+            tabs = get(info, "tabs", Any[])
+            active = String(get(info, "active", ""))
+            push!(lines, "session=" * String(sid) * " active=" * active)
+            for t in tabs
+                t isa AbstractDict || continue
+                path = String(get(t, "path", ""))
+                mark = path == active ? "*" : " "
+                push!(lines, "  " * mark * " " * path)
+            end
+        end
+        join(lines, "\n")
+    end
+end
+
 """
     _editor_bind_async!(bridge, name, f)
 
@@ -64,7 +87,8 @@ function register_ui_bindings!(bridge;
         toggle_handler = nothing,
         review_handler = nothing,
         git_diff_handler = nothing,
-        read_handler = nothing)
+        read_handler = nothing,
+        grep_handler = nothing)
     _editor_bind_async!(bridge, "flootyNewEditorSession", function (args)
         payload = _editor_json_args(args)
         new_session_handler === nothing && return _editor_error_json("no editor spawner installed")
@@ -126,6 +150,25 @@ function register_ui_bindings!(bridge;
         sessionId = _editor_json_str(payload, :session, _editor_json_str(payload, "session"))
         path = _editor_json_str(payload, :path, _editor_json_str(payload, "path"))
         String(Base.invokelatest(read_handler, sessionId, path))
+    end)
+
+    _editor_bind_async!(bridge, "flootyEditorGrep", function (args)
+        payload = _editor_json_args(args)
+        grep_handler === nothing && return _editor_error_json("no editor grep handler installed")
+        sessionId = _editor_json_str(payload, :session, _editor_json_str(payload, "session"))
+        query = _editor_json_str(payload, :query, _editor_json_str(payload, "query"))
+        JSON.json(Base.invokelatest(grep_handler, sessionId, query))
+    end)
+
+    _editor_bind_async!(bridge, "flootyEditorTabsChanged", function (args)
+        payload = _editor_json_args(args)
+        sid = _editor_json_str(payload, :session, _editor_json_str(payload, "session"))
+        tabs = get(payload, "tabs", Any[])
+        active = _editor_json_str(payload, :active, _editor_json_str(payload, "active"))
+        lock(EDITOR_TABS_LOCK) do
+            EDITOR_TABS[sid] = Dict("tabs" => tabs, "active" => active)
+        end
+        _editor_json_ok()
     end)
 
     return bridge
