@@ -842,7 +842,7 @@ export function createEditor(root, options = {}) {
   const decBtn = host.querySelector('#editorFabSizeDec');
   const incBtn = host.querySelector('#editorFabSizeInc');
   let fontKey = 'sf';
-  let fontSize = 13;
+  let fontSize = 12;
   try { const f = localStorage.getItem('flooty.editor.font'); if (FONT_STACKS[f]) fontKey = f; } catch (e) {}
   try { const s = Number(localStorage.getItem('flooty.editor.fontSize')); if (Number.isFinite(s) && s >= 10 && s <= 22) fontSize = s; } catch (e) {}
   const applyFont = () => {

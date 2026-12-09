@@ -1,5 +1,6 @@
-export function createCommentComposer({ host, callJulia, getSelection, getPath, getLineCoords, getLineRangeCoords, getLineElement }) {
+export function createCommentComposer({ host, callJulia, getSelection, getPath, getLineCoords, getLineRangeCoords, getLineElement, clearAgentText }) {
   const session = host.dataset.session;
+  const agentTimers = new Map();
   const USER_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5" r="2.4" fill="currentColor"/><path d="M3.2 13c.5-2.6 2.4-4.1 4.8-4.1s4.3 1.5 4.8 4.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   const AGENT_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="5" width="10" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="6" cy="8.2" r=".9" fill="currentColor"/><circle cx="10" cy="8.2" r=".9" fill="currentColor"/><path d="M8 3.2v1.6M5.8 3h4.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
   let panel = host.querySelector('#editorCommentsPanel');
@@ -139,7 +140,7 @@ export function createCommentComposer({ host, callJulia, getSelection, getPath, 
       thread.style.right = '8px';
       const bubble = thread._flootyBubble;
       if (bubble) {
-        bubble.style.top = `${Math.max(0, Math.round(coords.top))}px`;
+        bubble.style.top = `${Math.max(2, Math.round(coords.top - 20))}px`;
         bubble.style.right = '6px';
       }
       highlightCommentRange(first, last, thread);
@@ -156,6 +157,7 @@ export function createCommentComposer({ host, callJulia, getSelection, getPath, 
     const status = String(last.status || '').toLowerCase();
     if (status === 'awaiting_feedback' || status === 'awaiting' || status === 'feedback') return 'awaiting';
     if (status === 'addressed' || status === 'resolved') return 'addressed';
+    if (status === 'open') return 'open';
     if (isAgent(last)) {
       return /\?/.test(String(last.body || '')) ? 'awaiting' : 'addressed';
     }
@@ -276,6 +278,51 @@ export function createCommentComposer({ host, callJulia, getSelection, getPath, 
         text.className = 'editor-comment-thread-text';
         text.textContent = String(comment.body || '');
         item.append(meta, text);
+        if (isAgent(comment)) {
+          item.classList.add('is-agent-clickable');
+          const actions = document.createElement('div');
+          actions.className = 'editor-comment-thread-actions';
+          const accept = document.createElement('button');
+          accept.type = 'button';
+          accept.className = 'editor-comment-thread-accept';
+          accept.textContent = 'Accept';
+          accept.onclick = (event) => {
+            event.stopPropagation();
+            callJulia('flootyEditorEvent', JSON.stringify({ kind: 'resolve_review_comment', session, id: comment.id }))
+              .catch(() => {});
+            window.setTimeout(refresh, 80);
+          };
+          const reject = document.createElement('button');
+          reject.type = 'button';
+          reject.className = 'editor-comment-thread-reject';
+          reject.textContent = 'Reject';
+          reject.onclick = (event) => {
+            event.stopPropagation();
+            callJulia('flootyEditorEvent', JSON.stringify({ kind: 'close_review_comment', session, id: comment.id }))
+              .catch(() => {});
+            window.setTimeout(refresh, 80);
+          };
+          const reply = document.createElement('button');
+          reply.type = 'button';
+          reply.className = 'editor-comment-thread-comment';
+          reply.textContent = 'Comment';
+          reply.onclick = (event) => {
+            event.stopPropagation();
+            target = {
+              path: String(comment.path || getPath() || ''),
+              line: Number(comment.line) || 1,
+              endLine: Number(comment.end_line) || Number(comment.line) || 1,
+              parentId: String(comment.id || '')
+            };
+            openComposer();
+          };
+          actions.append(accept, reject, reply);
+          item.appendChild(actions);
+          item.onclick = (event) => {
+            if (event.target.closest('button')) return;
+            item.classList.toggle('is-actions-open');
+          };
+        }
         if (!comment.resolved) {
           const resolve = document.createElement('button');
           resolve.type = 'button';
@@ -405,7 +452,7 @@ export function createCommentComposer({ host, callJulia, getSelection, getPath, 
   };
 
   const refresh = async () => {
-    const response = await callJulia('flootyEditorReview', JSON.stringify({ session })).catch(() => null);
+    const response = await callJulia('flootyEditorReview', JSON.stringify({ session, path: getPath() || '' })).catch(() => null);
     if (!response || response.success === false) {
       comments = [];
       list.replaceChildren();
@@ -464,12 +511,40 @@ export function createCommentComposer({ host, callJulia, getSelection, getPath, 
   if (inlineSubmit) inlineSubmit.onclick = submitComment;
   if (inlineInput) inlineInput.addEventListener('keydown', event => {
     if (event.key === 'Escape') { event.preventDefault(); hideInline(); }
-    if ((event.metaKey || event.ctrlKey) && String(event.key) === 'Enter') {
-      event.preventDefault(); submitComment();
+    if (event.key === 'Enter') {
+      if (event.shiftKey) return;
+      event.preventDefault();
+      submitComment();
     }
   });
 
   refresh();
 
-  return { open, refresh, hide, reposition: () => { renderRail(); positionThreads(); } };
+  const openAgentText = async (line = 1, endLine = line) => {
+    const first = Math.max(1, Number(line) || 1);
+    const last = Math.max(first, Number(endLine) || first);
+    const path = getPath() || '';
+    const existing = comments.find((comment) =>
+      !comment.parent_id && isAgent(comment) &&
+      (Number(comment.line) || 1) === first &&
+      (Number(comment.end_line) || Number(comment.line) || 1) === last);
+    if (!existing) {
+      await callJulia('flootyEditorEvent', JSON.stringify({
+        kind: 'review_comment', session, path, line: first, end_line: last,
+        body: 'Agent text', author: 'agent', status: 'open'
+      })).catch(() => {});
+      await refresh();
+    }
+    const key = `${path}:${first}-${last}`;
+    const thread = [...threads.children].find((el) =>
+      el.classList.contains('editor-comment-thread') && el.dataset.threadKey === key);
+    if (thread) {
+      thread.classList.remove('is-collapsed');
+      const head = thread.querySelector('.editor-comment-thread-head');
+      if (head) head.setAttribute('aria-expanded', 'true');
+      updateSplitMode();
+    }
+  };
+
+  return { open, refresh, hide, openAgentText, reposition: () => { renderRail(); positionThreads(); } };
 }
