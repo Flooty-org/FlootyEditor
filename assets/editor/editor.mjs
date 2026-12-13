@@ -212,8 +212,16 @@ export function createEditor(root, options = {}) {
       .catch(error => setStatus(String(error && error.message || error), 'error'));
   };
   const switchTab = (path) => {
-    const p = String(path || '');
-    const tab = openTabs.find(t => t.path === p);
+    let p = String(path || '');
+    let tab = openTabs.find(t => t.path === p);
+    if (!tab) {
+      // Agents (and users) often name tabs by bare filename or relative path;
+      // fall back to basename / suffix matches against the open tabs.
+      const base = tabName(p);
+      tab = openTabs.find(t => tabName(t.path) === base ||
+                               t.path.endsWith('/' + p) || t.path.endsWith('\\' + p));
+      if (tab) p = tab.path;
+    }
     if (!tab || p === state.currentPath) return;
     // Preserve edits in the tab we are leaving.
     const leaving = openTabs.find(t => t.path === state.currentPath);
