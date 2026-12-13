@@ -1148,6 +1148,26 @@
 .flooty-editor .editor-tab-close { opacity: 0.42; }
 .flooty-editor .editor-tab:hover .editor-tab-close,
 .flooty-editor .editor-tab.active .editor-tab-close { opacity: 0.8; }
+/* Hidden eye affordance on markdown tabs: revealed on hover/active. */
+.flooty-editor .editor-tab-preview {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0;
+}
+.flooty-editor .editor-tab:hover .editor-tab-preview,
+.flooty-editor .editor-tab.active .editor-tab-preview { opacity: 0.75; }
+.flooty-editor .editor-tab-preview:hover { opacity: 1; background: rgba(255, 255, 255, 0.14); }
 
 /* ---- professional code typography + gapless selection ------------------ */
 .flooty-editor .cm-scroller {

@@ -263,7 +263,27 @@ export function createEditor(root, options = {}) {
       close.title = 'Close file';
       close.addEventListener('click', (event) => { event.stopPropagation(); closeTab(tab.path); });
       el.addEventListener('click', () => { if (tab.path !== state.currentPath) switchTab(tab.path); });
-      el.append(name, close);
+      const children = [name];
+      // Markdown tabs carry a hover-revealed eye: preview the rendered page in
+      // the browser without leaving the editor (default open stays in-editor).
+      if (/\.(md|markdown|mdown|mkd)$/i.test(tab.path)) {
+        const eye = document.createElement('button');
+        eye.type = 'button';
+        eye.className = 'editor-tab-preview';
+        eye.title = 'Preview in browser';
+        eye.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+        eye.addEventListener('click', (event) => {
+          event.stopPropagation();
+          const isActive = tab.path === state.currentPath;
+          const content = isActive && view ? view.state.doc.toString() : String(tab.content || '');
+          if (typeof window.openMarkdownPreview === 'function') {
+            window.openMarkdownPreview(content, tab.path, '');
+          }
+        });
+        children.push(eye);
+      }
+      children.push(close);
+      el.append(...children);
       tabsEl.appendChild(el);
     }
     // Keep the agent/backend aware of which files are open and which is active.
