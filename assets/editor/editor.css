@@ -1454,3 +1454,23 @@
 .flooty-editor .editor-palette-empty,
 .flooty-editor .editor-palette-section { padding: 10px; font-size: 11px; color: rgba(219, 230, 247, 0.5); }
 .flooty-editor .editor-palette-section { border-top: 1px solid rgba(255, 255, 255, 0.08); margin-top: 4px; }
+
+
+/* Scrollbars: a 2px hairline, hidden until hovering the scroll surface. */
+.flooty-editor ::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+.flooty-editor ::-webkit-scrollbar-track,
+.flooty-editor ::-webkit-scrollbar-track-piece { background: transparent; }
+.flooty-editor ::-webkit-scrollbar-thumb {
+  background: transparent;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: 999px;
+}
+.flooty-editor *:hover::-webkit-scrollbar-thumb,
+.flooty-editor ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.flooty-editor ::-webkit-scrollbar-corner,
+.flooty-editor ::-webkit-scrollbar-button { background: transparent; display: none; }
