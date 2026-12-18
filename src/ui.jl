@@ -92,11 +92,16 @@ function register_ui_bindings!(bridge;
     _editor_bind_async!(bridge, "flootyNewEditorSession", function (args)
         payload = _editor_json_args(args)
         new_session_handler === nothing && return _editor_error_json("no editor spawner installed")
-        Base.invokelatest(new_session_handler,
-            _editor_json_str(payload, :parent_id, _editor_json_str(payload, "parent_id")),
-            _editor_json_str(payload, :path, _editor_json_str(payload, "path")),
-            _editor_json_str(payload, :name, _editor_json_str(payload, "name")),
-            _editor_json_str(payload, :content, _editor_json_str(payload, "content")))
+        parent_id = _editor_json_str(payload, :parent_id, _editor_json_str(payload, "parent_id"))
+        path = _editor_json_str(payload, :path, _editor_json_str(payload, "path"))
+        name = _editor_json_str(payload, :name, _editor_json_str(payload, "name"))
+        content = _editor_json_str(payload, :content, _editor_json_str(payload, "content"))
+        relation = _editor_json_str(payload, :relation, _editor_json_str(payload, "relation"))
+        if applicable(new_session_handler, parent_id, path, name, content, relation)
+            Base.invokelatest(new_session_handler, parent_id, path, name, content, relation)
+        else
+            Base.invokelatest(new_session_handler, parent_id, path, name, content)
+        end
         _editor_json_ok()
     end)
 
